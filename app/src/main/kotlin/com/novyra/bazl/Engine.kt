@@ -225,6 +225,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     var viewScale = 1f
     var viewX = 0f
     var viewY = 0f
+    val shuffleBtn = Rect()
     var trayScroll = 0f
     var trayMax = 0f
 
@@ -237,6 +238,12 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     var flashDur = 0L
     var hintPiece: Piece? = null
     var hintUntil = 0L
+    /** tray pieces marked for a multi-piece drag */
+    val selected = LinkedHashSet<Piece>()
+    private class DragExtra(val g: Group, val sx: Float, val sy: Float)
+    private val dragExtras = ArrayList<DragExtra>()
+    private var primaryStartX = 0f
+    private var primaryStartY = 0f
     var dragPiece: Piece? = null
     var dragGroup: Group? = null
     var grabX = 0f
@@ -298,6 +305,8 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         base.x = (vw - bw) / 2f; base.y = top + 8f + (availH - bh) / 2f
         base.w = bw; base.h = bh
         trayRect.x = 0f; trayRect.y = vh - trayH - safeBottom; trayRect.w = vw; trayRect.h = trayH
+        shuffleBtn.w = 42f; shuffleBtn.h = 42f
+        shuffleBtn.x = 10f; shuffleBtn.y = trayRect.y + trayRect.h / 2f - 21f
         itemSize = (vw * 0.165f).coerceIn(52f, 74f)
         applyView()
     }
@@ -315,7 +324,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         board.w = base.w * s
         board.h = base.h * s
         val n = trayView().size
-        trayMax = max(0f, n * (itemSize + gap) + gap - vw)
+        trayMax = max(0f, n * (itemSize + gap) + gap - vw + 54f)   // 54px inset so the last piece can clear the shuffle button
     }
 
     // ---------------- tray helpers ----------------
@@ -339,6 +348,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         if (screen != Screen.PLAY) return
         pressX = sx; pressY = sy; pressT = now(); moved = false; pressScroll = trayScroll
         if (!running && !win) { running = true }
+        if (shuffleBtn.contains(sx, sy)) { shuffleTray(); press = Press.NONE; return }
         if (sy >= trayRect.y) {
             val ti = trayIndexAt(sx, sy)
             if (ti >= 0) { press = Press.TRAY; pressPiece = trayView()[ti] } else { press = Press.TRAY_SCROLL; pressPiece = null }
@@ -370,6 +380,11 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
             val bp = boardPoint(sx, sy)
             dg.ox = bp.x - grabX; dg.oy = bp.y - grabY
             dg.animDur = 0
+            if (dragExtras.isNotEmpty()) {
+                val dx = dg.ox - primaryStartX
+                val dy = dg.oy - primaryStartY
+                for (ex in dragExtras) { ex.g.ox = ex.sx + dx; ex.g.oy = ex.sy + dy; ex.g.animDur = 0 }
+            }
             dragX = sx; dragY = sy
             updateMagnet(dg)
             return
@@ -388,6 +403,16 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
             }
             Press.TRAY -> {
                 val dx = sx - pressX; val dy = sy - pressY
+                if (!moved && now() - pressT > 420 && abs(dx) < 10f && abs(dy) < 10f) {
+                    // long press marks the piece for a multi-piece drag
+                    val pp = pressPiece
+                    if (pp != null) {
+                        if (!selected.add(pp)) selected.remove(pp)
+                        showToast(if (selected.isEmpty()) "انلغى التحديد" else "محدّد: ${selected.size}")
+                        moved = true
+                        return
+                    }
+                }
                 if (!moved) {
                     val sideways = abs(dx) > 18f && abs(dy) < 10f
                     val up = dy < -6f || (now() - pressT > 200 && abs(dy) > 3f && abs(dy) >= abs(dx))
@@ -418,12 +443,31 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
             } else {
                 dropGroup(g)
             }
+            for (ex in dragExtras) {
+                val exg = ex.g
+                val exref = exg.pieces.maxByOrNull { it.w } ?: continue
+                val inside = bp.x > -exref.w && bp.x < PW + exref.w && bp.y > -exref.h && bp.y < PH + exref.h
+                if (exg.pieces.size == 1 && !inside) {
+                    val p = exg.pieces[0]
+                    groups.remove(exg); p.group = null; p.inTray = true
+                    tray.add(0, p)
+                } else {
+                    dropGroup(exg)
+                }
+            }
+            dragExtras.clear()
             dragGroup = null
             press = Press.NONE
             return
         }
         if (press == Press.PAN && now() - pressT < 320 && abs(sx - pressX) + abs(sy - pressY) < 12f) {
             zoomToggleAt(sx, sy)
+            press = Press.NONE
+            return
+        }
+        if (press == Press.TRAY && !moved && pressPiece != null && selected.isNotEmpty()) {
+            val pp = pressPiece!!
+            if (!selected.add(pp)) selected.remove(pp)
             press = Press.NONE
             return
         }
@@ -477,6 +521,8 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     private fun liftFromTray(p: Piece, sx: Float, sy: Float) {
         val i = tray.indexOf(p)
         if (i < 0) return
+        if (selected.isNotEmpty() && selected.contains(p)) { liftSelection(p, sx, sy); return }
+        selected.clear()
         tray.removeAt(i)
         press = Press.NONE
         p.inTray = false
@@ -488,6 +534,41 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         dragGroup = g
         grabX = p.cx; grabY = p.cy
         dragX = sx; dragY = sy - 26f
+        applyView()
+        onEvent?.invoke("pick")
+    }
+
+    /** Lifts every marked tray piece as one drag: the anchor sits under the finger, the rest fan out. */
+    private fun liftSelection(anchor: Piece, sx: Float, sy: Float) {
+        val list = ArrayList(selected)
+        selected.clear()
+        val bp = boardPoint(sx, sy)
+        val kk = k()
+        val g0 = Group(arrayListOf(anchor))
+        g0.ox = bp.x - anchor.cx
+        g0.oy = bp.y - anchor.cy - 30f / kk
+        anchor.inTray = false
+        anchor.group = g0
+        tray.remove(anchor)
+        groups.add(g0)
+        dragGroup = g0
+        grabX = anchor.cx; grabY = anchor.cy
+        primaryStartX = g0.ox; primaryStartY = g0.oy
+        dragX = sx; dragY = sy - 26f
+        dragExtras.clear()
+        var i = 0
+        for (p in list) {
+            if (p === anchor) continue
+            i++
+            val g = Group(arrayListOf(p))
+            g.ox = g0.ox + i * (anchor.w * 0.92f)
+            g.oy = g0.oy - (i % 2) * anchor.h * 0.18f
+            p.inTray = false
+            p.group = g
+            tray.remove(p)
+            groups.add(g)
+            dragExtras.add(DragExtra(g, g.ox, g.oy))
+        }
         applyView()
         onEvent?.invoke("pick")
     }
@@ -588,7 +669,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         g.animT0 = now(); g.animDur = 100
         g.ox = 0f; g.oy = 0f
         magnetDX = 0f; magnetDY = 0f
-        flashGroup = g; flashT0 = now(); flashDur = 130
+        flashGroup = g; flashT0 = now(); flashDur = 110
         val before = completedLines()
         recalcPlaced()
         val after = completedLines()
@@ -638,6 +719,18 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
             if (isSnapped(g)) dropGroup(g)
             i++
         }
+    }
+
+    /** Mixes the pieces left in the tray so a stuck player gets a fresh look. */
+    fun shuffleTray() {
+        if (tray.size < 2) return
+        val mixed = ArrayList(tray)
+        mixed.shuffle()
+        tray.clear()
+        tray.addAll(mixed)
+        trayScroll = 0f
+        applyView()
+        showToast("انخلطت القطع")
     }
 
     fun sortTray() {

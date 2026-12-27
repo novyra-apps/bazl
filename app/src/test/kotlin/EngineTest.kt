@@ -48,8 +48,9 @@ fun main() {
     val wrong = Pt(e2.board.x + e2.board.w * 0.85f, e2.board.y + e2.board.h * 0.88f)
     val f2 = trayPoint(e2)
     drag(e2, f2.x, f2.y, wrong.x, wrong.y)
-    check("dropping off-slot keeps the piece loose", e2.movingPieces().size == 1 && e2.placed == 0, "moving=${e2.movingPieces().size}")
-    val looseP = e2.movingPieces()[0]
+    val looseList = e2.movingPieces()
+    check("dropping off-slot keeps the piece loose", looseList.size == 1 && e2.placed == 0, "moving=${looseList.size}")
+    val looseP = looseList[0]
     val g2o = looseP.group
     val grab = pieceScreen(e2, looseP.cx + (g2o?.ox ?: 0f), looseP.cy + (g2o?.oy ?: 0f))
     val target = pieceScreen(e2, looseP.cx, looseP.cy)
@@ -169,6 +170,23 @@ fun main() {
     val home = pieceScreen(e9, a1.cx, a1.cy)
     drag(e9, back.x, back.y, home.x, home.y)
     check("group snaps back home", e9.placed == 2 && (a1.group?.ox ?: 1f) == 0f, "placed=${e9.placed}")
+
+    // 20. shuffle keeps every piece, just in a new order
+    val e10 = Engine(); e10.vw = 390f; e10.vh = 844f; e10.startGame(0, 12, 7)
+    val before = e10.tray.map { it.id }.sorted()
+    e10.shuffleTray()
+    val after = e10.tray.map { it.id }.sorted()
+    check("shuffle keeps every tray piece", e10.tray.size == 12 && before == after, "n=${e10.tray.size}")
+
+    // 21. two marked tray pieces lift and drop together
+    val e11 = Engine(); e11.vw = 390f; e11.vh = 844f; e11.startGame(0, 12, 7)
+    val m1 = e11.trayView()[0]
+    val m2 = e11.trayView()[1]
+    e11.selected.add(m1); e11.selected.add(m2)
+    val fm = trayPoint(e11)
+    drag(e11, fm.x, fm.y, e11.board.x + e11.board.w * 0.35f, e11.board.y + e11.board.h * 0.30f)
+    check("two marked pieces lift together", e11.movingPieces().size == 2 && e11.tray.size == 10,
+        "moving=${e11.movingPieces().size} tray=${e11.tray.size}")
 
     println("\n$pass passed, $fail failed")
     if (fail > 0) System.exit(1)

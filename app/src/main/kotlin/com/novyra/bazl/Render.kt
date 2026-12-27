@@ -63,19 +63,14 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             if (g === e.dragGroup) { gx += e.magnetDX; gy += e.magnetDY }
             for (p in g.pieces) drawPieceAt(pt, p, e.board.x + (p.cx + gx) * k, e.board.y + (p.cy + gy) * k, k, true, 1f)
         }
-        // brief highlight on the edge that just joined
+        // brief highlight on the seams that just closed (not the whole piece outline)
         val fg = e.flashGroup
         if (fg != null && e.flashDur > 0L) {
             val age = now - e.flashT0
             if (age in 0 until e.flashDur) {
                 val fade = 1f - age.toFloat() / e.flashDur
-                val a = (fade * 0.38f * 255f).toInt().coerceIn(0, 255)
-                val col = (a shl 24) or 0xFFFFFF
-                pt.save()
-                for (p in fg.pieces) {
-                    pt.strokePath(piecePath(p, e.board.x + p.cx * k, e.board.y + p.cy * k, k), col, 2.0f)
-                }
-                pt.restore()
+                val a = (fade * 0.62f * 255f).toInt().coerceIn(0, 255)
+                drawSeams(pt, fg, k, (a shl 24) or 0xFFFFFF)
             }
         }
         drawTray(pt)
@@ -119,6 +114,46 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.restore()
     }
 
+    /**
+     * Strokes only the internal seams of a group: the stretch of each piece outline that runs
+     * along the side shared with a neighbour in the same group. That is the edge that just
+     * joined, so the flash reads as a seam lighting up rather than the piece going pale.
+     */
+    private fun drawSeams(pt: Painter, g: Group, k: Float, col: Int) {
+        val cells = HashSet<Int>()
+        for (p in g.pieces) cells.add(p.row * 1000 + p.col)
+        pt.save()
+        for (p in g.pieces) {
+            val sides = ArrayList<Int>(4)
+            if (cells.contains(p.row * 1000 + p.col - 1)) sides.add(0)
+            if (cells.contains(p.row * 1000 + p.col + 1)) sides.add(1)
+            if (cells.contains((p.row - 1) * 1000 + p.col)) sides.add(2)
+            if (cells.contains((p.row + 1) * 1000 + p.col)) sides.add(3)
+            if (sides.isEmpty()) continue
+            val n = p.pts.size / 2
+            for (side in sides) {
+                var px = 0f; var py = 0f; var have = false
+                for (i in 0 until n) {
+                    val ix = p.pts[i * 2]
+                    val iy = p.pts[i * 2 + 1]
+                    val on = when (side) {
+                        0 -> abs(ix - (p.cx - p.w / 2f)) < p.w * 0.16f
+                        1 -> abs(ix - (p.cx + p.w / 2f)) < p.w * 0.16f
+                        2 -> abs(iy - (p.cy - p.h / 2f)) < p.h * 0.16f
+                        else -> abs(iy - (p.cy + p.h / 2f)) < p.h * 0.16f
+                    }
+                    if (on) {
+                        val sx = e.board.x + ix * k
+                        val sy = e.board.y + iy * k
+                        if (have) pt.strokePath(floatArrayOf(px, py, sx, sy), col, 2.0f)
+                        px = sx; py = sy; have = true
+                    } else have = false
+                }
+            }
+        }
+        pt.restore()
+    }
+
     private fun drawTray(pt: Painter) {
         val t = e.trayRect
         pt.fillRect(0f, t.y - 6f, e.vw, 6f, 0x0F000000)
@@ -134,13 +169,27 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             val p = list[i]
             val sc = (e.itemSize * 1.12f) / (p.w * 1.72f)
             drawPieceAt(pt, p, c.x, cy, sc, true, 1f)
+            if (e.selected.contains(p)) {
+                pt.strokeRoundRect(c.x - e.itemSize * 0.46f, cy - e.itemSize * 0.46f,
+                    e.itemSize * 0.92f, e.itemSize * 0.92f, e.itemSize * 0.3f, Col.TEAL, 2.4f, null)
+            }
             if (e.hintPiece === p && System.currentTimeMillis() < e.hintUntil) {
                 pt.strokeRoundRect(c.x - e.itemSize * 0.5f, cy - e.itemSize * 0.5f, e.itemSize, e.itemSize, e.itemSize * 0.5f, Col.SAFF, 2.5f, null)
             }
         }
         pt.restore()
-        val label = if (e.edgesOnly) "${list.size} قطعة حواف من ${e.tray.size}" else "${e.tray.size} قطعة متبقية"
-        pt.text(label, e.vw - 14f, t.y + 15f, 11f, 0xCC5A6470.toInt(), ALIGN_RIGHT, true)
+        // no "pieces remaining" counter: the toolbar already shows placed/total
+        if (e.edgesOnly) {
+            pt.text("${list.size} قطعة حواف من ${e.tray.size}", e.vw - 14f, t.y + 15f, 11f, 0xCC5A6470.toInt(), ALIGN_RIGHT, true)
+        }
+        val sb = e.shuffleBtn
+        pt.save()
+        pt.shadow(12f, 4f, 0x26000000)
+        pt.fillRoundRect(sb.x, sb.y, sb.w, sb.h, 14f, Col.WHITE)
+        pt.clearShadow()
+        pt.restore()
+        pt.strokeRoundRect(sb.x, sb.y, sb.w, sb.h, 14f, 0x1F5A6470, 1.2f, null)
+        icon(pt, 6, sb.x + sb.w / 2f, sb.y + sb.h / 2f, Col.INK)
     }
 
     private fun drawPreview(pt: Painter) {
@@ -189,6 +238,12 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
                 pt.strokePath(floatArrayOf(cx - 5f, cy + 2f, cx - 5f, cy - 4f), color, 2.2f)
                 pt.strokePath(floatArrayOf(cx, cy + 2f, cx, cy - 7f), color, 2.2f)
                 pt.strokePath(floatArrayOf(cx + 5f, cy + 2f, cx + 5f, cy + 0f), color, 2.2f)
+            }
+            6 -> { // shuffle: two arrows crossing
+                pt.strokePath(floatArrayOf(cx - 8f, cy - 6f, cx + 6f, cy + 6f), color, 1.9f)
+                pt.strokePath(floatArrayOf(cx + 2f, cy + 6f, cx + 6f, cy + 6f, cx + 6f, cy + 2f), color, 1.9f)
+                pt.strokePath(floatArrayOf(cx - 8f, cy + 6f, cx + 6f, cy - 6f), color, 1.9f)
+                pt.strokePath(floatArrayOf(cx + 2f, cy - 6f, cx + 6f, cy - 6f, cx + 6f, cy - 2f), color, 1.9f)
             }
             4 -> { // eye
                 pt.strokePath(floatArrayOf(cx - 10f, cy, cx - 5f, cy - 5f, cx, cy - 6f, cx + 5f, cy - 5f, cx + 10f, cy,
