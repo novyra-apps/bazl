@@ -41,19 +41,26 @@ class JigsawView(context: Context) : View(context) {
         try {
             if (tone == null) tone = ToneGenerator(AudioManager.STREAM_MUSIC, 45)
             val t = when (kind) {
-                "snap" -> ToneGenerator.TONE_PROP_ACK
-                "win" -> ToneGenerator.TONE_PROP_PROMPT
+                "snap" -> ToneGenerator.TONE_PROP_ACK        // ordinary join: short, soft
+                "line" -> ToneGenerator.TONE_PROP_BEEP2      // row or column completed: brighter
+                "win" -> ToneGenerator.TONE_PROP_PROMPT      // last piece: longest and clearest
                 "hint" -> ToneGenerator.TONE_PROP_BEEP2
                 else -> ToneGenerator.TONE_PROP_BEEP
             }
-            tone?.startTone(t, if (kind == "win") 220 else 55)
+            val ms = when (kind) {
+                "win" -> 220
+                "line" -> 90
+                else -> 55
+            }
+            tone?.startTone(t, ms)
         } catch (e: Exception) { }
     }
 
     private fun haptic(kind: String) {
         if (!engine.vibrateOn) return
         val c = when (kind) {
-            "snap" -> HapticFeedbackConstants.CONFIRM
+            "snap" -> HapticFeedbackConstants.KEYBOARD_TAP   // light tick
+            "line" -> HapticFeedbackConstants.CONFIRM        // firmer: a row or column closed
             "win" -> HapticFeedbackConstants.LONG_PRESS
             else -> HapticFeedbackConstants.KEYBOARD_TAP
         }

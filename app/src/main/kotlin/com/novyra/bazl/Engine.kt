@@ -31,16 +31,23 @@ class Group(val pieces: MutableList<Piece> = ArrayList()) {
     var animT0 = 0L
     var animDur = 0L
 
+    /** ease-out cubic: fast start, soft landing, so a snap settles instead of stopping dead */
+    private fun eased(now: Long): Float {
+        val t = ((now - animT0).toFloat() / animDur).coerceIn(0f, 1f)
+        val inv = 1f - t
+        return 1f - inv * inv * inv
+    }
+
     fun offsetX(now: Long): Float {
         if (animDur <= 0L) return ox
-        val t = ((now - animT0).toFloat() / animDur).coerceIn(0f, 1f)
-        return if (t >= 1f) ox else animFromX * (1f - t) + ox * t
+        val e = eased(now)
+        return if (e >= 1f) ox else animFromX * (1f - e) + ox * e
     }
 
     fun offsetY(now: Long): Float {
         if (animDur <= 0L) return oy
-        val t = ((now - animT0).toFloat() / animDur).coerceIn(0f, 1f)
-        return if (t >= 1f) oy else animFromY * (1f - t) + oy * t
+        val e = eased(now)
+        return if (e >= 1f) oy else animFromY * (1f - e) + oy * e
     }
 }
 
@@ -221,6 +228,13 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     var trayScroll = 0f
     var trayMax = 0f
 
+    /** visual-only pull toward the slot while dragging inside snap range (board coords) */
+    var magnetDX = 0f
+    var magnetDY = 0f
+    /** last snapped group + timing, for the brief highlight on the joined edge */
+    var flashGroup: Group? = null
+    var flashT0 = 0L
+    var flashDur = 0L
     var hintPiece: Piece? = null
     var hintUntil = 0L
     var dragPiece: Piece? = null
@@ -357,6 +371,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
             dg.ox = bp.x - grabX; dg.oy = bp.y - grabY
             dg.animDur = 0
             dragX = sx; dragY = sy
+            updateMagnet(dg)
             return
         }
         when (press) {
@@ -477,6 +492,36 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         onEvent?.invoke("pick")
     }
 
+    /**
+     * While a group is dragged inside snap range, show a small pull toward where it would land:
+     * up to 10 screen px, growing as it gets closer. Visual only - the drop test still decides,
+     * so the snap threshold itself does not change.
+     */
+    private fun updateMagnet(g: Group) {
+        magnetDX = 0f; magnetDY = 0f
+        val ref = g.pieces.maxByOrNull { it.w } ?: return
+        val kk = k()
+        val range = max(min(ref.w, ref.h) * 0.30f, 24f / kk)
+        var bestD = Float.MAX_VALUE
+        var tx = 0f; var ty = 0f
+        val homeD = hypot(g.ox, g.oy)
+        if (homeD < range) { bestD = homeD; tx = -g.ox; ty = -g.oy }
+        for (other in groups) {
+            if (other === g || !adjacent(g, other)) continue
+            val dx = other.ox - g.ox
+            val dy = other.oy - g.oy
+            val d = hypot(dx, dy)
+            if (d < range && d < bestD) { bestD = d; tx = dx; ty = dy }
+        }
+        if (bestD == Float.MAX_VALUE) return
+        val len = hypot(tx, ty)
+        if (len < 0.0001f) return
+        val strength = 1f - (bestD / range).coerceIn(0f, 1f)
+        val mag = (10f / kk) * strength
+        magnetDX = tx / len * mag
+        magnetDY = ty / len * mag
+    }
+
     /** True when two groups sit close enough that their pieces would interlock. */
     private fun offsetsMatch(a: Group, b: Group, tol: Float): Boolean =
         abs(a.ox - b.ox) < tol && abs(a.oy - b.oy) < tol
@@ -521,12 +566,33 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         }
     }
 
+    /** Number of board rows and columns that are completely placed right now. */
+    fun completedLines(): Int {
+        if (pieces.isEmpty()) return 0
+        val maxRow = pieces.maxOf { it.row }
+        val maxCol = pieces.maxOf { it.col }
+        var n = 0
+        for (r in 0..maxRow) {
+            val row = pieces.filter { it.row == r }
+            if (row.isNotEmpty() && row.all { it.group != null }) n++
+        }
+        for (c in 0..maxCol) {
+            val col = pieces.filter { it.col == c }
+            if (col.isNotEmpty() && col.all { it.group != null }) n++
+        }
+        return n
+    }
+
     fun snapGroup(g: Group) {
         g.animFromX = g.ox; g.animFromY = g.oy
-        g.animT0 = now(); g.animDur = 95
+        g.animT0 = now(); g.animDur = 100
         g.ox = 0f; g.oy = 0f
+        magnetDX = 0f; magnetDY = 0f
+        flashGroup = g; flashT0 = now(); flashDur = 130
+        val before = completedLines()
         recalcPlaced()
-        onEvent?.invoke("snap")
+        val after = completedLines()
+        onEvent?.invoke(if (after > before) "line" else "snap")
         if (placed == pieces.size) {
             win = true; running = false
             val key = bestKey()

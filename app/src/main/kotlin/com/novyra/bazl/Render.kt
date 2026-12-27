@@ -59,8 +59,24 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             for (p in g.pieces) drawPieceAt(pt, p, e.board.x + p.cx * k, e.board.y + p.cy * k, k, false, 1f)
         }
         for (g in moving) {
-            val gx = g.offsetX(now); val gy = g.offsetY(now)
+            var gx = g.offsetX(now); var gy = g.offsetY(now)
+            if (g === e.dragGroup) { gx += e.magnetDX; gy += e.magnetDY }
             for (p in g.pieces) drawPieceAt(pt, p, e.board.x + (p.cx + gx) * k, e.board.y + (p.cy + gy) * k, k, true, 1f)
+        }
+        // brief highlight on the edge that just joined
+        val fg = e.flashGroup
+        if (fg != null && e.flashDur > 0L) {
+            val age = now - e.flashT0
+            if (age in 0 until e.flashDur) {
+                val fade = 1f - age.toFloat() / e.flashDur
+                val a = (fade * 0.38f * 255f).toInt().coerceIn(0, 255)
+                val col = (a shl 24) or 0xFFFFFF
+                pt.save()
+                for (p in fg.pieces) {
+                    pt.strokePath(piecePath(p, e.board.x + p.cx * k, e.board.y + p.cy * k, k), col, 2.0f)
+                }
+                pt.restore()
+            }
         }
         drawTray(pt)
         if (e.previewOn || e.peek) drawPreview(pt)
