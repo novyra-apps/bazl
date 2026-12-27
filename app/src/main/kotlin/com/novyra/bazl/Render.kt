@@ -166,12 +166,18 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         for (i in list.indices) {
             val c = e.trayItemCentre(i)
             if (c.x < -e.itemSize || c.x > e.vw + e.itemSize) continue
+            // never show a piece sliced by the shuffle lane
+            if (!e.trayItemVisible(i)) continue
             val p = list[i]
             val sc = (e.itemSize * 1.12f) / (p.w * 1.72f)
             drawPieceAt(pt, p, c.x, cy, sc, true, 1f)
             if (e.selected.contains(p)) {
-                pt.strokeRoundRect(c.x - e.itemSize * 0.46f, cy - e.itemSize * 0.46f,
-                    e.itemSize * 0.92f, e.itemSize * 0.92f, e.itemSize * 0.3f, Col.TEAL, 2.4f, null)
+                // outline follows the piece itself, plus a check badge: no UI box around a puzzle piece
+                pt.strokePath(piecePath(p, c.x, cy, sc), Col.TEAL, 2.4f)
+                val bx = c.x + e.itemSize * 0.40f
+                val by = cy - e.itemSize * 0.40f
+                pt.fillRoundRect(bx - 9f, by - 9f, 18f, 18f, 9f, Col.TEAL)
+                pt.strokePath(floatArrayOf(bx - 4f, by, bx - 1f, by + 3.5f, bx + 4.5f, by - 4f), Col.WHITE, 2.0f)
             }
             if (e.hintPiece === p && System.currentTimeMillis() < e.hintUntil) {
                 pt.strokeRoundRect(c.x - e.itemSize * 0.5f, cy - e.itemSize * 0.5f, e.itemSize, e.itemSize, e.itemSize * 0.5f, Col.SAFF, 2.5f, null)
@@ -362,23 +368,54 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
 
     private fun drawSheet(pt: Painter) {
         pt.fillRect(0f, 0f, e.vw, e.vh, 0x66000000.toInt())
-        val sh = e.vh * 0.52f
+        val sh = e.vh * 0.44f
         val y = e.vh - sh
         pt.fillRoundRect(0f, y, e.vw, sh, 26f, Col.WHITE)
-        pt.text("عدد القطع", e.vw - 24f, y + 44f, 22f, Col.INK, ALIGN_RIGHT, true)
-        pt.text("اختر الصعوبة قبل ما تبدأ", e.vw - 24f, y + 70f, 13f, Col.INK2, ALIGN_RIGHT, false)
-        val cols = 3
-        val pad = 16f; val gap = 10f
-        val cw = (e.vw - pad * 2 - gap * 2) / cols
-        val ch = cw * 0.62f
+        // grab handle
+        pt.fillRoundRect(e.vw / 2f - 20f, y + 10f, 40f, 4f, 2f, 0x1F1F2A31)
+
+        // header: thumbnail + name + category + best time
+        val tw = 66f; val th = 88f
+        val tx = e.vw - 22f - tw
+        val ty = y + 30f
+        pt.save()
+        pt.clipRoundRect(tx, ty, tw, th, 12f)
+        photos.getOrNull(e.photoIndex)?.let { pt.drawImage(it, tx, ty, tw, th, 1f) }
+        pt.restore()
+        pt.strokeRoundRect(tx, ty, tw, th, 12f, 0x1F1F2A31, 1.2f, null)
+        val credit = e.credits.getOrNull(e.photoIndex)
+        val textRight = tx - 14f
+        pt.text(fit(pt, credit?.titleAr ?: "", textRight - 22f, 16f), textRight, ty + 22f, 16f, Col.INK, ALIGN_RIGHT, true)
+        pt.text(credit?.cat ?: "", textRight, ty + 42f, 11.5f, Col.TEAL2, ALIGN_RIGHT, false)
+        val best = e.best[e.bestKey()]
+        pt.text(if (best == null) "ما في أفضل وقت" else "أفضل وقت ${fmtTime(best)}", textRight, ty + 62f, 11.5f, Col.INK2, ALIGN_RIGHT, false)
+
+        // difficulty bar: where this count sits between the easiest and the hardest
+        val barX = 22f; val barW = e.vw - 44f; val barY = y + 132f
+        val idx = COUNTS.indexOf(e.count).coerceAtLeast(0)
+        val frac = (idx + 1f) / COUNTS.size
+        pt.fillRoundRect(barX, barY, barW, 8f, 4f, 0xFFE7E1D6.toInt())
+        pt.fillRoundRect(barX, barY, barW * frac, 8f, 4f, Col.TEAL)
+        pt.fillRoundRect(barX + barW * frac - 3f, barY - 3f, 6f, 14f, 3f, Col.WHITE)
+        pt.strokeRoundRect(barX + barW * frac - 3f, barY - 3f, 6f, 14f, 3f, Col.TEAL, 1.4f, null)
+        pt.text("سهل", barX, barY + 24f, 10.5f, Col.INK2, ALIGN_LEFT, false)
+        pt.text("خبير", barX + barW, barY + 24f, 10.5f, Col.INK2, ALIGN_RIGHT, false)
+
+        // count pills, 4 per row
+        val cols = 4
+        val pad = 16f; val gap = 8f
+        val cw = (e.vw - pad * 2 - gap * (cols - 1)) / cols
+        val ch = 40f
+        val pillsTop = y + 168f
         COUNTS.forEachIndexed { i, n ->
             val cx = e.vw - pad - cw - (i % cols) * (cw + gap)
-            val cy = y + 92f + (i / cols) * (ch + gap)
+            val cy = pillsTop + (i / cols) * (ch + gap)
             val on = n == e.count
-            pt.fillRoundRect(cx, cy, cw, ch, 16f, if (on) Col.TEAL else Col.WHITE)
-            pt.strokeRoundRect(cx, cy, cw, ch, 16f, 0x1F1F2A31, 1.2f, null)
-            pt.text(n.toString(), cx + cw / 2f, cy + ch * 0.44f, 18f, if (on) Col.WHITE else Col.INK, ALIGN_CENTER, true)
+            pt.fillRoundRect(cx, cy, cw, ch, 14f, if (on) Col.TEAL else Col.PAPER2)
+            if (!on) pt.strokeRoundRect(cx, cy, cw, ch, 14f, 0x1A1F2A31, 1.1f, null)
+            pt.text(n.toString(), cx + cw / 2f, cy + ch * 0.62f, 15f, if (on) Col.WHITE else Col.INK, ALIGN_CENTER, true)
         }
+
         pt.fillRoundRect(18f, e.vh - 76f, e.vw - 36f, 56f, 18f, Col.TERRA)
         pt.text("ابدأ التركيب", e.vw / 2f, e.vh - 40f, 16f, Col.WHITE, ALIGN_CENTER, true)
     }

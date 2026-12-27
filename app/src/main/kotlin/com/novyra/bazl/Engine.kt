@@ -324,14 +324,20 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         board.w = base.w * s
         board.h = base.h * s
         val n = trayView().size
-        trayMax = max(0f, n * (itemSize + gap) + gap - vw + 54f)   // 54px inset so the last piece can clear the shuffle button
+        trayMax = max(0f, n * (itemSize + gap) + gap - (vw - trayLane))
     }
 
     // ---------------- tray helpers ----------------
+    /** the shuffle button owns the left lane of the tray; pieces live to its right */
+    val trayLane: Float get() = 58f
+
     fun trayItemCentre(i: Int): Pt {
         val x = vw - gap - trayScroll - i * (itemSize + gap) - itemSize / 2f
         return Pt(x, trayRect.y + trayRect.h / 2f + 10f)
     }
+
+    /** true when this tray item has room to sit fully to the right of the shuffle lane */
+    fun trayItemVisible(i: Int): Boolean = trayItemCentre(i).x - itemSize * 0.72f >= trayLane
 
     fun trayIndexAt(sx: Float, sy: Float): Int {
         if (sy < trayRect.y - 10f) return -1
@@ -825,17 +831,19 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                 return false
             }
             Screen.SHEET -> {
-                val sh = vh * 0.52f
+                val sh = vh * 0.44f
                 val y0 = vh - sh
                 if (y > vh - 76f) { startGame(photoIndex, count, 7); return true }
-                if (y > y0 + 92f) {
-                    val pad = 16f; val gap = 10f
-                    val cw = (vw - pad * 2 - gap * 2) / 3f
-                    val ch = cw * 0.62f
-                    val row = ((y - (y0 + 92f)) / (ch + gap)).toInt()
+                val cols = 4
+                val pad = 16f; val gap = 8f
+                val cw = (vw - pad * 2 - gap * (cols - 1)) / cols
+                val ch = 40f
+                val pillsTop = y0 + 168f
+                if (y > pillsTop - 6f) {
+                    val row = ((y - pillsTop) / (ch + gap)).toInt()
                     val col = ((vw - pad - x) / (cw + gap)).toInt()
-                    val idx = row * 3 + col
-                    if (idx in COUNTS.indices) { count = COUNTS[idx]; return true }
+                    val idx = row * cols + col
+                    if (col in 0 until cols && idx in COUNTS.indices) { count = COUNTS[idx]; return true }
                 }
                 return false
             }
