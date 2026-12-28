@@ -1,0 +1,39 @@
+#!/bin/bash
+# Release gate. Fails loudly at the first broken step; never prints a green summary it did not earn.
+set -u
+ROOT=/workspace/jigsaw/android
+ROBO=/workspace/jigsaw/robo
+BT=/workspace/android/sdk/build-tools/34.0.0
+AJ=/workspace/android/sdk/platforms/android-34/android.jar
+export JAVA_HOME=/workspace/android/jdk17
+export PATH=$JAVA_HOME/bin:$PATH
+APK=$ROOT/bazl.apk
+fail() { echo "GATE FAILED: $*"; exit 1; }
+
+[ -f "$APK" ] || fail "no APK at $APK (run build.sh first)"
+
+echo "== 1. launcher activity in the APK =="
+BADGE=$($BT/aapt2 dump badging "$APK" 2>/dev/null)
+echo "$BADGE" | head -1
+echo "$BADGE" | grep -q "launchable-activity: name='com.novyra.bazl.MainActivity'" \
+  || fail "no launchable-activity com.novyra.bazl.MainActivity in the APK"
+echo "ok: launchable-activity present"
+
+echo "== 2. boot + first frame (real Canvas, Robolectric NATIVE graphics) =="
+cd "$ROBO" || fail "no robo dir"
+rm -rf classes/com && cp -r "$ROOT/build/classes/com" classes/ || fail "copying classes"
+CP="classes:$AJ:$(ls libs/*.jar libs_aar/*/classes.jar | tr '\n' ':')$JAVA_HOME/lib/kotlin-stdlib.jar"
+# kotlin-stdlib lives with the compiler, not the JDK
+CP="classes:$AJ:$(ls libs/*.jar libs_aar/*/classes.jar | tr '\n' ':')/workspace/android/kt/kotlinc/lib/kotlin-stdlib.jar"
+javac -cp "$CP" -d classes test/RoboBootTest.java test/RoboFrameTest.java || fail "test compile"
+java -cp "$CP" org.junit.runner.JUnitCore RoboBootTest RoboFrameTest | tee /tmp/gate-robo.log
+grep -q "RESULT: 5 passed, 0 failed" /tmp/gate-robo.log || fail "RoboBootTest checks failed"
+grep -qE "^OK \([0-9]+ tests?\)" /tmp/gate-robo.log || fail "RoboFrameTest failed"
+
+echo "== 3. look at the frame =="
+FRAME=$ROBO/first-frame.png
+[ -f "$FRAME" ] || fail "no first-frame.png"
+ls -la "$FRAME"
+echo
+echo "GATE PASSED on $(basename "$APK"): $(md5sum "$APK" | cut -d' ' -f1)"
+echo "Now open $FRAME yourself. Nothing goes to Ahmad until you have."
