@@ -7,10 +7,13 @@ BT=/workspace/android/sdk/build-tools/34.0.0
 AJ=/workspace/android/sdk/platforms/android-34/android.jar
 export JAVA_HOME=/workspace/android/jdk17
 export PATH=$JAVA_HOME/bin:$PATH
-APK=$ROOT/bazl.apk
+# first argument: the APK to gate (default: the manual build). second: its compiled classes
+APK=${1:-$ROOT/bazl.apk}
+CLASSES=${2:-$ROOT/build/classes}
 fail() { echo "GATE FAILED: $*"; exit 1; }
 
-[ -f "$APK" ] || fail "no APK at $APK (run build.sh first)"
+[ -f "$APK" ] || fail "no APK at $APK"
+[ -d "$CLASSES" ] || fail "no compiled classes at $CLASSES"
 
 echo "== 1. launcher activity in the APK =="
 BADGE=$($BT/aapt2 dump badging "$APK" 2>/dev/null)
@@ -21,7 +24,7 @@ echo "ok: launchable-activity present"
 
 echo "== 2. boot + first frame (real Canvas, Robolectric NATIVE graphics) =="
 cd "$ROBO" || fail "no robo dir"
-rm -rf classes/com && cp -r "$ROOT/build/classes/com" classes/ || fail "copying classes"
+rm -rf classes/com && cp -r "$CLASSES/com" classes/ || fail "copying classes from $CLASSES"
 CP="classes:$AJ:$(ls libs/*.jar libs_aar/*/classes.jar | tr '\n' ':')$JAVA_HOME/lib/kotlin-stdlib.jar"
 # kotlin-stdlib lives with the compiler, not the JDK
 CP="classes:$AJ:$(ls libs/*.jar libs_aar/*/classes.jar | tr '\n' ':')/workspace/android/kt/kotlinc/lib/kotlin-stdlib.jar"
