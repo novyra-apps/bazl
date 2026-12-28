@@ -1,14 +1,18 @@
-# Status: paused
+# Status: 1.3.0 published
 
-Stopped on 2026-12-28 at Ahmad's request ("يأست منك وقف المشروع"). Nothing was deleted: the
-repository, its branches, the published release and the source tree are all as they were.
+2026-12-28: built and published **bazl-1.3.0** on `novyra-apps/novyra-downloads`
+(https://github.com/novyra-apps/novyra-downloads/releases/tag/bazl-1.3.0). It adds the
+piece-selection screen, the purple identity and the reference toolbar. Nothing was deleted: the
+repository, its branches and the older release are all still there.
 
 ## What exists
 
 - `main` at the commit that added the release gate. Clean tree, everything pushed.
-- Published release **bazl-1.1.0** on `novyra-apps/novyra-downloads`, asset `bazl-1.1.0.apk`,
-  6,040,617 bytes, md5 `9d48b2aa39f1369526089cb1f43fcbb0`. Signed with the same certificate as the
-  shipped 1.0.6, so it installs over it. It was never sent to Ahmad.
+- Published release **bazl-1.3.0** on `novyra-apps/novyra-downloads`, asset `bazl-1.3.0.apk`,
+  6,044,713 bytes, md5 `477c1ee25336d8dc377b907ed8806002`, sha256
+  `7087feb9d06235954a5487f3c56ac223ba4f18881e89b234611c60757aa5d4bb`. versionCode 11 /
+  versionName 1.3.0. Signed with the same certificate as the shipped 1.0.6, so it installs over it.
+- Older: **bazl-1.1.0**, md5 `9d48b2aa39f1369526089cb1f43fcbb0` (superseded).
 - Build path for delivery: `build.sh` (aapt2 + kotlinc + d8 + apksigner, signed with `keystore.jks`).
   Gradle exists only so the project opens in Android Studio; it is not the delivery build.
 - `GATE.md` / `gate.sh`: the mandatory release gate (launcher activity in the APK's own badging, a
