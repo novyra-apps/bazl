@@ -45,7 +45,10 @@ fun main() {
     // 2. the reported bug: drop wrong, then move that same piece to its slot
     val e2 = Engine(); e2.vw = 390f; e2.vh = 844f; e2.startGame(0, 12, 7)
     val q = e2.trayView()[0]
-    val wrong = Pt(e2.board.x + e2.board.w * 0.85f, e2.board.y + e2.board.h * 0.88f)
+    // drop it in the corner OPPOSITE its own slot, so the case stays valid for any tray order
+    val fx = if (q.cx < 450f) 0.88f else 0.12f
+    val fy = if (q.cy < 600f) 0.88f else 0.12f
+    val wrong = Pt(e2.board.x + e2.board.w * fx, e2.board.y + e2.board.h * fy)
     val f2 = trayPoint(e2)
     drag(e2, f2.x, f2.y, wrong.x, wrong.y)
     val looseList = e2.movingPieces()
@@ -60,7 +63,9 @@ fun main() {
     // 3. move a loose piece twice
     val e3 = Engine(); e3.vw = 390f; e3.vh = 844f; e3.startGame(0, 12, 7)
     val r = e3.trayView()[0]; val f3 = trayPoint(e3)
-    drag(e3, f3.x, f3.y, e3.board.x + e3.board.w * 0.9f, e3.board.y + e3.board.h * 0.9f)
+    val fx3 = if (r.cx < 450f) 0.88f else 0.12f
+    val fy3 = if (r.cy < 600f) 0.88f else 0.12f
+    drag(e3, f3.x, f3.y, e3.board.x + e3.board.w * fx3, e3.board.y + e3.board.h * fy3)
     val lp = e3.movingPieces()[0]
     val a = pieceScreen(e3, lp.cx + (lp.group?.ox ?: 0f), lp.cy + (lp.group?.oy ?: 0f))
     drag(e3, a.x, a.y, a.x + 50f, a.y + 70f)

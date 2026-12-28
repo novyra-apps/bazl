@@ -169,7 +169,12 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             // never show a piece sliced by the shuffle lane
             if (!e.trayItemVisible(i)) continue
             val p = list[i]
-            val sc = (e.itemSize * 1.12f) / (p.w * 1.72f)
+            // fit the piece inside the tray band in BOTH directions: a 3:4 piece must not
+            // poke out of a 10%-of-screen tray
+            val sc = min(
+                (e.itemSize * 1.12f) / (p.w * 1.72f),
+                (t.h * 0.80f) / (p.h * 1.72f)
+            )
             drawPieceAt(pt, p, c.x, cy, sc, true, 1f)
             if (e.selected.contains(p)) {
                 // outline follows the piece itself, plus a check badge: no UI box around a puzzle piece

@@ -293,21 +293,27 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         layout()
     }
 
+    /**
+     * Proportions measured against Jigsawscapes on a 738x1600 screenshot:
+     * board 88% of the width starting at 25% of the height, tray band 10% of the
+     * height, tray piece 16.8% of the width with a 1.4% gap (5 pieces visible).
+     */
     fun layout() {
-        val top = topBar + 8f
-        val trayH = (vh * 0.20f).coerceIn(104f, 168f)
-        val pad = 14f
-        val availW = vw - pad * 2
-        val availH = vh - top - trayH - safeBottom - pad - 8f - 6f
-        var bw = availW
+        val trayH = max(84f, vh * 0.10f)
+        var bw = vw * 0.88f
         var bh = bw * 4f / 3f
-        if (bh > availH) { bh = availH; bw = bh * 3f / 4f }
-        base.x = (vw - bw) / 2f; base.y = top + 8f + (availH - bh) / 2f
+        val topY = vh * 0.25f
+        val bottomLimit = vh - trayH - safeBottom - 12f
+        if (topY + bh > bottomLimit) { bh = bottomLimit - topY; bw = bh * 3f / 4f }
+        base.x = (vw - bw) / 2f; base.y = topY
         base.w = bw; base.h = bh
         trayRect.x = 0f; trayRect.y = vh - trayH - safeBottom; trayRect.w = vw; trayRect.h = trayH
+        itemSize = (vw * 0.168f).coerceIn(52f, 140f)
+        gap = (vw * 0.014f).coerceIn(3f, 12f)
+        // the shuffle button sits in the free band above the tray, so no piece is ever covered
         shuffleBtn.w = 42f; shuffleBtn.h = 42f
-        shuffleBtn.x = 10f; shuffleBtn.y = trayRect.y + trayRect.h / 2f - 21f
-        itemSize = (vw * 0.165f).coerceIn(52f, 74f)
+        shuffleBtn.x = 10f
+        shuffleBtn.y = trayRect.y - 54f
         applyView()
     }
 
@@ -328,8 +334,8 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     }
 
     // ---------------- tray helpers ----------------
-    /** the shuffle button owns the left lane of the tray; pieces live to its right */
-    val trayLane: Float get() = 58f
+    /** the tray uses the full width: the shuffle button lives above it */
+    val trayLane: Float get() = 0f
 
     fun trayItemCentre(i: Int): Pt {
         val x = vw - gap - trayScroll - i * (itemSize + gap) - itemSize / 2f
@@ -337,7 +343,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     }
 
     /** true when this tray item has room to sit fully to the right of the shuffle lane */
-    fun trayItemVisible(i: Int): Boolean = trayItemCentre(i).x - itemSize * 0.72f >= trayLane
+    fun trayItemVisible(i: Int): Boolean = trayItemCentre(i).x + itemSize * 0.72f > trayLane
 
     fun trayIndexAt(sx: Float, sy: Float): Int {
         if (sy < trayRect.y - 10f) return -1
