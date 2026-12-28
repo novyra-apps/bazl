@@ -16,7 +16,9 @@ class Pt(val x: Float, val y: Float)
 const val PW = 900f
 const val PH = 900f
 
-val COUNTS = intArrayOf(12, 24, 48, 96, 100, 192, 400)
+// Only perfect squares: the board is square, so square pieces need cols == rows. With a
+// non-square count the cells came out 4:3 wide and every piece looked squashed on the device.
+val COUNTS = intArrayOf(16, 36, 64, 100, 144, 256, 400)
 /**
  * Columns x rows for a piece count. The board is square (as the reference is), so the cells
  * are square too: pick the column count closest to sqrt(n) and derive the rows from it.
@@ -205,7 +207,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     var homeMax = 0f
     var creditMax = 0f
     var photoIndex = 0
-    var count = 48
+    var count = 64
     var cols = 6
     var rows = 8
 
@@ -336,9 +338,11 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         val cellH = if (pieces.isEmpty()) vw * 0.25f else pieces[0].h
         val cellW = if (pieces.isEmpty()) vw * 0.25f else pieces[0].w
         // (board scale is no longer needed here: the tray size follows the measured band)
-        // the tray shows pieces at the measured size (77% of the white band) whatever the
-        // puzzle size, so a 400-piece board still gives pieces you can see and grab
-        trayScale = 0.775f * trayH / (cellH * 1.44f)
+        // the tray shows pieces at the measured size (77% of the white band), but never
+        // bigger than the piece on the board: at 400 pieces the band cap alone drew them
+        // four times the board size, which read as a broken tray
+        val kk = bw / PW
+        trayScale = min(0.775f * trayH / (cellH * 1.44f), kk)
         itemSize = cellW * 1.44f * trayScale
         gap = (vw * 0.012f).coerceIn(3f, 10f)
         // the shuffle button sits in the free band above the tray, so no piece is ever covered
@@ -841,7 +845,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
             Screen.HOME -> {
                 if (y > vh - 90f) { screen = Screen.GALLERY; return true }
                 if (y > vh - 142f && y <= vh - 96f) { screen = Screen.SETTINGS; return true }
-                if (y in 106f..296f) { photoIndex = dailyIndex(); screen = Screen.SHEET; count = 48; return true }
+                if (y in 106f..296f) { photoIndex = dailyIndex(); screen = Screen.SHEET; count = 64; return true }
                 if (y in 340f..vh - 150f) {
                     val gap = 12f
                     val cw = (vw - 32f - gap) / 2f

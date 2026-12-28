@@ -21,7 +21,9 @@ class MainActivity : Activity() {
         try {
             view = JigsawView(this)
             setContentView(view)
-            if (view.restoreIfAny()) view.engine.screen = com.novyra.bazl.Screen.PLAY
+            // the saved game is kept so it can be continued, but the app always opens on the
+            // home menu: jumping straight onto a half-played board read as a bug
+            view.restoreIfAny()
         } catch (t: Throwable) {
             try { openFileOutput("last_error.txt", MODE_PRIVATE).use { it.write((t.toString() + "\n" + t.stackTrace.joinToString("\n")).toByteArray()) } } catch (_: Throwable) { }
             val tv = TextView(this)

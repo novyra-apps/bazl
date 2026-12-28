@@ -82,7 +82,7 @@ fun main() {
 
     // 6. pinch keeps the point under the fingers, and pan cannot drag the board away
     run {
-        val e6 = Engine(); e6.vw = 390f; e6.vh = 844f; e6.startGame(0, 48, 7)
+        val e6 = Engine(); e6.vw = 390f; e6.vh = 844f; e6.startGame(0, 64, 7)
         val fx = e6.vw * 0.3f; val fy = e6.vh * 0.45f
         val before = e6.boardPoint(fx, fy)
         e6.onPinch(2f, 1f, fx, fy)
