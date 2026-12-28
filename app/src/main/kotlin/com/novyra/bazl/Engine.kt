@@ -520,7 +520,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     /** Pinch around the point between the two fingers, so the piece you grabbed stays under them. */
     fun onPinch(scaleFactor: Float, startScale: Float, fx: Float = vw / 2f, fy: Float = vh / 2f) {
         val old = viewScale
-        val ns = (startScale * scaleFactor).coerceIn(1f, 6f)
+        val ns = (startScale * scaleFactor).coerceIn(Feel.PINCH_MIN, Feel.PINCH_MAX)
         if (ns <= 1.02f) { viewScale = 1f; viewX = 0f; viewY = 0f; applyView(); return }
         // board-local coordinate currently under the fingers
         val bx = if (old > 0f) (fx - board.x) / old else 0f
@@ -571,7 +571,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         p.inTray = false
         val g = Group(arrayListOf(p))
         val bp = boardPoint(sx, sy)
-        g.ox = bp.x - p.cx; g.oy = bp.y - p.cy - 30f / k()
+        g.ox = bp.x - p.cx; g.oy = bp.y - p.cy - Feel.DRAG_LIFT_PX / k()
         p.group = g
         groups.add(g)
         dragGroup = g
@@ -589,7 +589,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         val kk = k()
         val g0 = Group(arrayListOf(anchor))
         g0.ox = bp.x - anchor.cx
-        g0.oy = bp.y - anchor.cy - 30f / kk
+        g0.oy = bp.y - anchor.cy - Feel.DRAG_LIFT_PX / kk
         anchor.inTray = false
         anchor.group = g0
         tray.remove(anchor)
@@ -625,7 +625,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         magnetDX = 0f; magnetDY = 0f
         val ref = g.pieces.maxByOrNull { it.w } ?: return
         val kk = k()
-        val range = max(min(ref.w, ref.h) * 0.30f, 24f / kk)
+        val range = max(min(ref.w, ref.h) * Feel.SNAP_REACH_FRACTION, 24f / kk)
         var bestD = Float.MAX_VALUE
         var tx = 0f; var ty = 0f
         val homeD = hypot(g.ox, g.oy)
@@ -673,7 +673,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     /** Called when a dragged group is released: join neighbours it lines up with, then snap home if close. */
     fun dropGroup(g: Group) {
         val ref = g.pieces.maxByOrNull { it.w } ?: return
-        val tol = 0.35f * min(ref.w, ref.h)
+        val tol = Feel.MERGE_FRACTION * min(ref.w, ref.h)
         var merged = true
         while (merged) {
             merged = false
@@ -683,7 +683,8 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                 merged = true
             }
         }
-        if (hypot(g.ox, g.oy) < max(min(ref.w, ref.h) * 0.30f, 24f / k())) {
+        // feel: snap inside Feel.SNAP_FRACTION of the piece side, never past the ceiling
+        if (hypot(g.ox, g.oy) < max(min(ref.w, ref.h) * Feel.SNAP_REACH_FRACTION, 24f / k())) {
             snapGroup(g)
         } else {
             onEvent?.invoke("drop")
@@ -709,10 +710,10 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
 
     fun snapGroup(g: Group) {
         g.animFromX = g.ox; g.animFromY = g.oy
-        g.animT0 = now(); g.animDur = 100
+        g.animT0 = now(); g.animDur = Feel.LOCK_MS
         g.ox = 0f; g.oy = 0f
         magnetDX = 0f; magnetDY = 0f
-        flashGroup = g; flashT0 = now(); flashDur = 110
+        flashGroup = g; flashT0 = now(); flashDur = Feel.SEAM_FLASH_MS
         val before = completedLines()
         recalcPlaced()
         val after = completedLines()

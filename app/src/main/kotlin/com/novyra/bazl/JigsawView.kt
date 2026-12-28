@@ -40,17 +40,18 @@ class JigsawView(context: Context) : View(context) {
         if (!engine.soundOn) return
         try {
             if (tone == null) tone = ToneGenerator(AudioManager.STREAM_MUSIC, 45)
+            // PROVISIONAL (see Feel.kt): one short tone per lock, no rising sequence
             val t = when (kind) {
-                "snap" -> ToneGenerator.TONE_PROP_ACK        // ordinary join: short, soft
-                "line" -> ToneGenerator.TONE_PROP_BEEP2      // row or column completed: brighter
-                "win" -> ToneGenerator.TONE_PROP_PROMPT      // last piece: longest and clearest
+                "snap" -> ToneGenerator.TONE_PROP_ACK        // ordinary join: one short soft tone
+                "line" -> ToneGenerator.TONE_PROP_ACK        // row or column closed: same tone
+                "win" -> ToneGenerator.TONE_PROP_PROMPT      // last piece: longer and clearer
                 "hint" -> ToneGenerator.TONE_PROP_BEEP2
                 else -> ToneGenerator.TONE_PROP_BEEP
             }
             val ms = when (kind) {
-                "win" -> 220
-                "line" -> 90
-                else -> 55
+                "win" -> Feel.WIN_TONE_MS
+                "line" -> Feel.LINE_TONE_MS
+                else -> Feel.SNAP_TONE_MS
             }
             tone?.startTone(t, ms)
         } catch (e: Exception) { }
@@ -58,9 +59,10 @@ class JigsawView(context: Context) : View(context) {
 
     private fun haptic(kind: String) {
         if (!engine.vibrateOn) return
+        // PROVISIONAL (see Feel.kt): a light tick at every lock, no firmer tier for lines
         val c = when (kind) {
             "snap" -> HapticFeedbackConstants.KEYBOARD_TAP   // light tick
-            "line" -> HapticFeedbackConstants.CONFIRM        // firmer: a row or column closed
+            "line" -> HapticFeedbackConstants.KEYBOARD_TAP   // same light tick
             "win" -> HapticFeedbackConstants.LONG_PRESS
             else -> HapticFeedbackConstants.KEYBOARD_TAP
         }
