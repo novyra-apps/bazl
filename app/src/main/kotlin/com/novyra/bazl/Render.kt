@@ -110,14 +110,16 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.clipPath(pp)
         val bw2 = if (scale < 0.35f) 2.0f else 3.2f
         pt.save(); pt.translate(-bw2 * 0.55f, -bw2 * 0.55f)
-        pt.strokePath(pp, 0x8CFFFFFF.toInt(), bw2)
+        pt.strokePath(pp, 0x78FFFFFF.toInt(), bw2)
         pt.restore()
         pt.save(); pt.translate(bw2 * 0.55f, bw2 * 0.55f)
         pt.strokePath(pp, 0x6622303A, bw2)
         pt.restore()
         pt.restore()
-        // a hairline on the outline itself keeps the seam crisp between two placed pieces
-        pt.strokePath(pp, if (onBoard) 0xA6FFFFFF.toInt() else 0x59FFFFFF, if (scale < 0.35f) 0.7f else 1.0f)
+        // a hairline on the outline itself keeps the seam crisp between two placed pieces.
+        // on the board it is dark, as on the reference: the cut reads as a thin shadow line
+        // with the light bevel sitting above it, not as white grout between the pieces
+        pt.strokePath(pp, if (onBoard) 0x591F2A31 else 0x59FFFFFF, if (scale < 0.35f) 0.7f else 1.0f)
         if (!onBoard) pt.strokePath(pp, 0x5C22303A, if (scale < 0.35f) 1.0f else 1.4f)
         pt.restore()
     }

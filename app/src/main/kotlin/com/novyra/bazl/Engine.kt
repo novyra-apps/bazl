@@ -339,11 +339,11 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         val cellH = if (pieces.isEmpty()) vw * 0.25f else pieces[0].h
         val cellW = if (pieces.isEmpty()) vw * 0.25f else pieces[0].w
         // (board scale is no longer needed here: the tray size follows the measured band)
-        // the tray shows pieces at the measured size (77% of the white band), but never
-        // bigger than the piece on the board: at 400 pieces the band cap alone drew them
-        // four times the board size, which read as a broken tray
-        val kk = bw / PW
-        trayScale = min(0.775f * trayH / (cellH * 1.44f), kk)
+        // the tray shows pieces at the measured size: as tall as 77% of the white band, and
+        // about 1.35x a board piece across, which is what the reference does (a 123px piece in
+        // a 172px band, roughly 1.4x the 81px board cell). One scale for every piece, so all
+        // cells stay the same size; the cap keeps a small count from spilling out of the band.
+        trayScale = min(1.35f, 0.775f * trayH / (cellH * 1.44f))
         itemSize = cellW * 1.44f * trayScale
         gap = (vw * 0.012f).coerceIn(3f, 10f)
         // the shuffle button sits in the free band above the tray, so no piece is ever covered
