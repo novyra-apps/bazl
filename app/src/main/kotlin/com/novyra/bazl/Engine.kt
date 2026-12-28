@@ -335,8 +335,10 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         // a piece's outline reaches 1.44x its cell (22% tab on each side)
         val cellH = if (pieces.isEmpty()) vw * 0.25f else pieces[0].h
         val cellW = if (pieces.isEmpty()) vw * 0.25f else pieces[0].w
-        val kk = bw / PW
-        trayScale = min(0.71f * trayH / (cellH * 1.44f), kk)
+        // (board scale is no longer needed here: the tray size follows the measured band)
+        // the tray shows pieces at the measured size (77% of the white band) whatever the
+        // puzzle size, so a 400-piece board still gives pieces you can see and grab
+        trayScale = 0.775f * trayH / (cellH * 1.44f)
         itemSize = cellW * 1.44f * trayScale
         gap = (vw * 0.012f).coerceIn(3f, 10f)
         // the shuffle button sits in the free band above the tray, so no piece is ever covered
