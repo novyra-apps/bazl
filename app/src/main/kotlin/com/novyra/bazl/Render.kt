@@ -79,20 +79,10 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     }
 
     private fun drawBoard(pt: Painter) {
+        // Measured on the reference: a plain rectangle, sharp corners, no shadow, no border
+        // line. The picture is revealed piece by piece, so an empty board is just flat gray.
         val b = e.board
-        val k = e.k()
-        val r = min(20f, b.w * 0.05f)
-        pt.save()
-        pt.shadow(20f, 8f, 0x33607A8C)
-        pt.fillRoundRect(b.x, b.y, b.w, b.h, r, 0xFFEDEEF0.toInt())
-        pt.clearShadow()
-        pt.clipRoundRect(b.x, b.y, b.w, b.h, r)
-        // Flat light-gray board with NO cut lines: the reference app reveals the picture
-        // piece by piece as you place them. Guides live behind the eye button only.
-        pt.restore()
-        pt.save()
-        pt.strokeRoundRect(b.x, b.y, b.w, b.h, r, 0x2A5A6470, 1.6f, null)
-        pt.restore()
+        pt.fillRect(b.x, b.y, b.w, b.h, 0xFFEDEEF0.toInt())
     }
 
     private fun drawPieceAt(pt: Painter, p: Piece, cx: Float, cy: Float, scale: Float, shadowed: Boolean, alpha: Float) {
@@ -208,12 +198,12 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         val k = e.k()
         pt.save()
         pt.globalAlpha(0.95f)
-        pt.clipRoundRect(b.x, b.y, b.w, b.h, 20f)
+        pt.clipRoundRect(b.x, b.y, b.w, b.h, 0f)
         playPhoto()?.let { pt.drawImage(it, b.x, b.y, b.w, b.h, 1f) }
         pt.restore()
         // the eye also reveals the cut grid, as a guide you can turn off
         pt.save()
-        pt.clipRoundRect(b.x, b.y, b.w, b.h, 20f)
+        pt.clipRoundRect(b.x, b.y, b.w, b.h, 0f)
         val lw = if (e.pieces.size > 150) 0.8f else 1.0f
         for (p in e.pieces) {
             if (p.group != null) continue
