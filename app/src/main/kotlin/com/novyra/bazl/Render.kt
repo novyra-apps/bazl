@@ -61,12 +61,12 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             val gx = g.offsetX(now); val gy = g.offsetY(now)
             val locked = abs(gx) < 0.5f && abs(gy) < 0.5f && g.animDur == 0L
             if (!locked) { moving.add(g); continue }
-            for (p in g.pieces) drawPieceAt(pt, p, e.board.x + p.cx * k, e.board.y + p.cy * k, k, false, 1f)
+            for (p in g.pieces) drawPieceAt(pt, p, e.board.x + p.cx * k, e.board.y + p.cy * k, k, false, 1f, true)
         }
         for (g in moving) {
             var gx = g.offsetX(now); var gy = g.offsetY(now)
             if (g === e.dragGroup) { gx += e.magnetDX; gy += e.magnetDY }
-            for (p in g.pieces) drawPieceAt(pt, p, e.board.x + (p.cx + gx) * k, e.board.y + (p.cy + gy) * k, k, true, 1f)
+            for (p in g.pieces) drawPieceAt(pt, p, e.board.x + (p.cx + gx) * k, e.board.y + (p.cy + gy) * k, k, true, 1f, true)
         }
         // brief highlight on the seams that just closed (not the whole piece outline)
         val fg = e.flashGroup
@@ -90,7 +90,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.fillRect(b.x, b.y, b.w, b.h, Col.BOARD)
     }
 
-    private fun drawPieceAt(pt: Painter, p: Piece, cx: Float, cy: Float, scale: Float, shadowed: Boolean, alpha: Float) {
+    private fun drawPieceAt(pt: Painter, p: Piece, cx: Float, cy: Float, scale: Float, shadowed: Boolean, alpha: Float, onBoard: Boolean = false) {
         pt.save()
         if (alpha < 1f) pt.globalAlpha(alpha)
         if (shadowed) pt.shadow(7f, 4f, 0x4A2A3540)
@@ -103,9 +103,11 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             pt.drawImage(it, cx - p.cx * scale, cy - p.cy * scale, PW * scale, PH * scale, 1f)
         }
         pt.restore()
-        // soft light edge inside + thin outer line: reads as a raised piece
-        pt.strokePath(pp, 0x59FFFFFF, if (scale < 0.35f) 0.7f else 1.2f)
-        pt.strokePath(pp, 0x5C22303A, if (scale < 0.35f) 1.0f else 1.4f)
+        // measured on the reference: a placed piece shows only a thin light seam, no dark
+        // outline; a piece in the hand or in the tray keeps a darker edge so it reads
+        // against the white
+        pt.strokePath(pp, if (onBoard) 0xA6FFFFFF.toInt() else 0x59FFFFFF, if (scale < 0.35f) 0.7f else 1.0f)
+        if (!onBoard) pt.strokePath(pp, 0x5C22303A, if (scale < 0.35f) 1.0f else 1.4f)
         pt.restore()
     }
 
@@ -157,7 +159,21 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         // measured: a lighter strip under the tray carries the wordmark, 91%..100% of the height
         val stripY = t.y + t.h
         pt.fillRect(0f, stripY, e.vw, e.vh - stripY, Col.STRIP)
-        pt.text("بازل", e.vw / 2f, stripY + (e.vh - stripY) * 0.64f, 25f, 0xFFC6C8CC.toInt(), ALIGN_CENTER, true)
+        // the reference's strip carries a wordmark. The Arabic name at this size reads as
+        // stray shapes, so the mark is set in spaced Latin capitals, like the reference's own
+        run {
+            val mark = "BAZL"
+            val sz = 19f
+            var tw = -3.5f
+            for (c in mark) tw += pt.measureText(c.toString(), sz, true) + 3.5f
+            var mx = e.vw / 2f - tw / 2f
+            val my = stripY + (e.vh - stripY) * 0.64f
+            for (c in mark) {
+                val cw = pt.measureText(c.toString(), sz, true)
+                pt.text(c.toString(), mx + cw / 2f, my, sz, 0xFFB4B8BE.toInt(), ALIGN_CENTER, true)
+                mx += cw + 3.5f
+            }
+        }
         val list = e.trayView()
         val cy = t.y + t.h * 0.5f
         pt.save()
