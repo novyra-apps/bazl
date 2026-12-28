@@ -184,7 +184,9 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             // never show a piece sliced by the shuffle lane
             if (!e.trayItemVisible(i)) continue
             val p = list[i]
-            // measured on the reference: a tray piece stands 71% of the band tall
+            // one scale for every piece, so all cells are the same size. A piece with tabs on
+            // both sides stands ~20% taller than one without: forcing equal heights would need
+            // either unequal cells or clipped tabs, and the reference's own tray varies too.
             val sc = e.trayScale
             drawPieceAt(pt, p, c.x, cy, sc, true, 1f)
             if (e.selected.contains(p)) {
@@ -212,6 +214,20 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.restore()
         pt.strokeRoundRect(sb.x, sb.y, sb.w, sb.h, 14f, 0x1F5A6470, 1.2f, null)
         icon(pt, 6, sb.x + sb.w / 2f, sb.y + sb.h / 2f, Col.INK)
+    }
+
+    /** Height of a piece's outline in image space, tabs included. */
+    private fun pieceBBoxHeight(p: Piece): Float {
+        var minY = Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        var i = 1
+        while (i < p.pts.size) {
+            val y = p.pts[i]
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+            i += 2
+        }
+        return (maxY - minY).coerceAtLeast(1f)
     }
 
     private fun drawPreview(pt: Painter) {
