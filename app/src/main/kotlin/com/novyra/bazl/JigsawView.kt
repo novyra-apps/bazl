@@ -30,6 +30,7 @@ class JigsawView(context: Context) : View(context) {
         }
     }
     private var downX = 0f; private var downY = 0f; private var downT = 0L
+    private var lastScreen: Screen? = null
 
     private var photoFiles: List<String> = emptyList()
 
@@ -214,6 +215,13 @@ class JigsawView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        // the clock starts once, when a board opens. It used to be re-anchored on every finger
+        // down, so the timer restarted at 0:00 each time the player touched the screen
+        if (engine.screen == Screen.PLAY && lastScreen != Screen.PLAY) {
+            startedAt = System.currentTimeMillis()
+            engine.elapsedMs = 0L
+        }
+        lastScreen = engine.screen
         if (engine.running && !engine.win) engine.elapsedMs = System.currentTimeMillis() - startedAt
         ensureFullPhoto()
         try {
@@ -226,10 +234,6 @@ class JigsawView(context: Context) : View(context) {
         else if ((engine.running && !engine.win) || engine.isAnimating()) postInvalidateOnAnimation()
     }
 
-    private fun startTimer() {
-        // elapsed is advanced by the frame loop
-        if (engine.running) engine.elapsedMs = System.currentTimeMillis() - startedAt
-    }
     private var startedAt = 0L
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -237,7 +241,6 @@ class JigsawView(context: Context) : View(context) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x; downY = y; downT = System.currentTimeMillis()
-                startedAt = System.currentTimeMillis() - engine.elapsedMs
                 if (engine.screen != Screen.PLAY) { invalidate(); return true }
                 engine.onDown(x, y)
                 // hold a finger down to peek at the picture (reference-app behaviour)

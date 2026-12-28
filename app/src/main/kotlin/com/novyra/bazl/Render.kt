@@ -89,6 +89,16 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         // line. The picture is revealed piece by piece, so an empty board is just flat gray.
         val b = e.board
         pt.fillRect(b.x, b.y, b.w, b.h, Col.BOARD)
+        if (!e.guideOn) return
+        // The picture stays faintly on the board under the pieces. A board with nothing on it
+        // reads as a broken game (it did on the phone), and a guide is also what makes the
+        // first piece easy to aim.
+        val img = playPhoto() ?: return
+        pt.save()
+        pt.clipRoundRect(b.x, b.y, b.w, b.h, 0f)
+        pt.globalAlpha(0.24f)
+        pt.drawImage(img, b.x, b.y, b.w, b.h, 1f)
+        pt.restore()
     }
 
     private fun drawPieceAt(pt: Painter, p: Piece, cx: Float, cy: Float, scale: Float, shadowed: Boolean, alpha: Float, onBoard: Boolean = false) {
@@ -109,7 +119,10 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         // instead of a flat tile. Both strokes are drawn inside the piece outline.
         pt.save()
         pt.clipPath(pp)
-        val bw2 = if (scale < 0.35f) 2.0f else 3.2f
+        // widths follow the piece size, so a piece reads the same on a 390pt preview and a
+        // 1080px phone. Fixed pixel widths made the preview's bevel three times too heavy and
+        // hid the real question (does the picture draw?)
+        val bw2 = (scale * 2.9f).coerceIn(1.1f, 3.6f)
         pt.save(); pt.translate(-bw2 * 0.55f, -bw2 * 0.55f)
         pt.strokePath(pp, 0x78FFFFFF.toInt(), bw2)
         pt.restore()
@@ -120,8 +133,9 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         // a hairline on the outline itself keeps the seam crisp between two placed pieces.
         // on the board it is dark, as on the reference: the cut reads as a thin shadow line
         // with the light bevel sitting above it, not as white grout between the pieces
-        pt.strokePath(pp, if (onBoard) 0x591F2A31 else 0x59FFFFFF, if (scale < 0.35f) 0.7f else 1.0f)
-        if (!onBoard) pt.strokePath(pp, 0x5C22303A, if (scale < 0.35f) 1.0f else 1.4f)
+        val hair = (scale * 1.0f).coerceIn(0.6f, 1.4f)
+        pt.strokePath(pp, if (onBoard) 0x591F2A31 else 0x59FFFFFF, hair)
+        if (!onBoard) pt.strokePath(pp, 0x5C22303A, hair * 1.4f)
         pt.restore()
     }
 
@@ -345,7 +359,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         slot(2, 8, false)                          // menu
         if (e.showTime) pt.text(fmtTime(e.elapsedMs), e.tbSlot(3), cy + 8f * u, 15f * u, Col.PURPLE, ALIGN_CENTER, true)
         slot(4, 2, false, e.hints.toString())      // hint
-        slot(5, 3, e.edgesOnly)                    // edges
+        slot(5, 3, e.guideOn)                      // picture on the board
         slot(6, 4, e.previewOn)                    // eye
     }
 
@@ -540,8 +554,8 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.fillRoundRect(0f, top, e.vw, e.vh - top, 26f * u, Col.WHITE)
         pt.fillRoundRect(e.vw / 2f - 20f * u, top + 12f * u, 40f * u, 4f * u, 2f * u, 0x1F1F2A31)
         pt.text("خيارات", e.vw - 22f * u, top + 34f * u, 15f * u, Col.INK2, ALIGN_RIGHT, true)
-        val labels = arrayOf("تراجع عن آخر قطعة", "ترتيب القطع", "لوحة تانية", "الإعدادات")
-        for (i in 0..3) {
+        val labels = arrayOf("تراجع عن آخر قطعة", "ترتيب القطع", "لوحة تانية", "قطع الحواف فقط", "الإعدادات")
+        for (i in 0..4) {
             val r = e.menuRows[i]
             pt.fillRoundRect(r.x, r.y, r.w, r.h - 10f * u, 16f * u, Col.PAPER)
             pt.text(labels[i], e.vw - r.x - 20f * u, r.y + r.h * 0.55f, 15f * u, Col.INK, ALIGN_RIGHT, true)

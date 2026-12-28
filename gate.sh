@@ -28,10 +28,13 @@ rm -rf classes/com && cp -r "$CLASSES/com" classes/ || fail "copying classes fro
 CP="classes:$AJ:$(ls libs/*.jar libs_aar/*/classes.jar | tr '\n' ':')$JAVA_HOME/lib/kotlin-stdlib.jar"
 # kotlin-stdlib lives with the compiler, not the JDK
 CP="classes:$AJ:$(ls libs/*.jar libs_aar/*/classes.jar | tr '\n' ':')/workspace/android/kt/kotlinc/lib/kotlin-stdlib.jar"
-javac -cp "$CP" -d classes test/RoboBootTest.java test/RoboFrameTest.java || fail "test compile"
-java -cp "$CP" org.junit.runner.JUnitCore RoboBootTest RoboFrameTest | tee /tmp/gate-robo.log
+javac -cp "$CP" -d classes test/RoboBootTest.java test/RoboFrameTest.java test/PhotoPaintTest.java || fail "test compile"
+java -cp "$CP" org.junit.runner.JUnitCore RoboBootTest RoboFrameTest PhotoPaintTest | tee /tmp/gate-robo.log
 grep -q "RESULT: 5 passed, 0 failed" /tmp/gate-robo.log || fail "RoboBootTest checks failed"
 grep -qE "^OK \([0-9]+ tests?\)" /tmp/gate-robo.log || fail "RoboFrameTest failed"
+# the pixels: the picture must reach the canvas, not just the file name
+grep -q "board colours=" /tmp/gate-robo.log || fail "PhotoPaintTest did not report board colours"
+grep -q "flatGrey=0/" /tmp/gate-robo.log || fail "the board is flat grey on the real canvas"
 
 echo "== 3. look at the frame =="
 FRAME=$ROBO/first-frame.png

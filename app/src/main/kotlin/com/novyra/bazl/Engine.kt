@@ -223,6 +223,12 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     var hints = 3
     var edgesOnly = false
     var previewOn = false
+    /**
+     * The picture sits faintly on the board under the pieces, on by default: an empty board
+     * with no picture at all reads as "the game is broken", which is exactly what happened on
+     * the device. The frame button in the toolbar turns it off.
+     */
+    var guideOn = true
     /** true while the player holds a finger down: peek at the picture */
     var peek = false
 
@@ -258,7 +264,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     val selCard = Rect(); val selChip = Rect()
     val selSheet = Rect(); val selPlay = Rect()
     val selCells = arrayOf(Rect(), Rect(), Rect())
-    val menuRows = arrayOf(Rect(), Rect(), Rect(), Rect())
+    val menuRows = arrayOf(Rect(), Rect(), Rect(), Rect(), Rect())
     var trayScroll = 0f
     var trayMax = 0f
 
@@ -362,8 +368,8 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         // the in-game menu sheet: as tall as its rows, pinned to the bottom
         val mw = vw - 32f * u
         val mh = 74f * u
-        val mTop = vh - (40f * u + 4 * mh + 26f * u)
-        for (i in 0..3) { menuRows[i].x = 16f * u; menuRows[i].y = mTop + 40f * u + i * mh; menuRows[i].w = mw; menuRows[i].h = mh }
+        val mTop = vh - (40f * u + 5 * mh + 26f * u)
+        for (i in 0..4) { menuRows[i].x = 16f * u; menuRows[i].y = mTop + 40f * u + i * mh; menuRows[i].w = mw; menuRows[i].h = mh }
     }
 
     /** Opens the selection screen for a board, remembering where the player came from. */
@@ -403,15 +409,21 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         base.w = bw; base.h = bh
         trayRect.x = 0f; trayRect.y = vh - trayH - stripH; trayRect.w = vw; trayRect.h = trayH
         // a piece's outline reaches 1.44x its cell (22% tab on each side)
-        val cellH = if (pieces.isEmpty()) vw * 0.25f else pieces[0].h
-        val cellW = if (pieces.isEmpty()) vw * 0.25f else pieces[0].w
+        // the tallest / widest outline in the set, not the first piece: a piece whose tabs happen
+        // to sit on all four sides is taller than one without, and sizing off pieces[0] let the
+        // taller ones get clipped by the tray band
+        val cellH = if (pieces.isEmpty()) vw * 0.25f else pieces.maxOf { it.h }
+        val cellW = if (pieces.isEmpty()) vw * 0.25f else pieces.maxOf { it.w }
         // (board scale is no longer needed here: the tray size follows the measured band)
         // the tray shows pieces at the measured size: as tall as 77% of the white band, and
         // about 1.35x a board piece across, which is what the reference does (a 123px piece in
         // a 172px band, roughly 1.4x the 81px board cell). One scale for every piece, so all
         // cells stay the same size; the cap keeps a small count from spilling out of the band.
-        trayScale = min(1.35f, 0.775f * trayH / (cellH * 1.44f))
-        itemSize = cellW * 1.44f * trayScale
+        // itemSize is the width the piece outline is actually drawn at (drawPieceAt scales the
+        // outline by trayScale alone). Multiplying by 1.44 again here made every tray piece
+        // render at 69% of its slot: small, floating in white space, reading as "no picture".
+        trayScale = min(1.45f, 0.715f * trayH / cellH)
+        itemSize = cellW * trayScale
         gap = (vw * 0.012f).coerceIn(3f, 10f)
         // the shuffle button sits in the free band above the tray, so no piece is ever covered
         shuffleBtn.w = 42f; shuffleBtn.h = 42f
@@ -530,8 +542,12 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                     }
                 }
                 if (!moved) {
-                    val sideways = abs(dx) > 18f && abs(dy) < 10f
-                    val up = dy < -6f || (now() - pressT > 200 && abs(dy) > 3f && abs(dy) >= abs(dx))
+                    // lift as soon as the finger really goes up: a thumb dragging a piece out of
+                    // the tray is never perfectly vertical, and the old rule let a little
+                    // sideways drift turn the whole gesture into a tray scroll
+                    val sideways = abs(dx) > 14f && abs(dy) < 6f && abs(dx) > abs(dy) * 2.2f
+                    val up = dy < -9f || (dy < -4f && abs(dy) >= abs(dx) * 0.8f) ||
+                        (now() - pressT > 200 && abs(dy) > 3f && abs(dy) >= abs(dx))
                     if (up) { liftFromTray(pressPiece ?: return, sx, sy); moved = true; return }
                     if (sideways) { press = Press.TRAY_SCROLL; pressX = sx; pressY = sy; pressScroll = trayScroll }
                 }
@@ -904,7 +920,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                             1 -> { showToast(takeGift()); return true }
                             2 -> { screen = Screen.MENU; return true }
                             4 -> { if (useHint() == null) showToast("خلصت التلميحات") ; return true }
-                            5 -> { toggleEdges(); showToast(if (edgesOnly) "قطع الحواف فقط — ${trayView().size} قطعة" else "كل القطع — ${tray.size} قطعة"); return true }
+                            5 -> { guideOn = !guideOn; showToast(if (guideOn) "الصورة ظاهرة على اللوح" else "اللوح فاضي"); return true }
                             6 -> { previewOn = !previewOn; return true }
                         }
                     }
@@ -947,13 +963,14 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                 return false
             }
             Screen.MENU -> {
-                for (i in 0..3) if (menuRows[i].contains(x, y)) {
+                for (i in 0..4) if (menuRows[i].contains(x, y)) {
                     screen = Screen.PLAY
                     when (i) {
                         0 -> if (!undoPlace()) showToast("ما في شي للتراجع عنه")
                         1 -> sortTray()
                         2 -> { screen = Screen.SELECT; selectFrom = Screen.PLAY }
-                        3 -> screen = Screen.SETTINGS
+                        3 -> toggleEdges()
+                        4 -> screen = Screen.SETTINGS
                     }
                     return true
                 }
