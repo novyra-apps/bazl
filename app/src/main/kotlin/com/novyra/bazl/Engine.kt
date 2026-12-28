@@ -326,7 +326,8 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         // 172px band (71%), and a piece is about one board cell across.
         val trayH = vh * 0.11f
         val stripH = vh * 0.09f
-        var bw = vw * 0.88f
+        // the reference board runs almost edge to edge: only a thin margin each side
+        var bw = vw * 0.94f
         var bh = bw                      // square board, as measured on the reference
         val topY = vh * 0.25f
         val bottomLimit = vh - trayH - stripH - safeBottom - 8f

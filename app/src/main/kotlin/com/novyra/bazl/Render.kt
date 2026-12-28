@@ -103,9 +103,20 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             pt.drawImage(it, cx - p.cx * scale, cy - p.cy * scale, PW * scale, PH * scale, 1f)
         }
         pt.restore()
-        // measured on the reference: a placed piece shows only a thin light seam, no dark
-        // outline; a piece in the hand or in the tray keeps a darker edge so it reads
-        // against the white
+        // bevel, as measured on the reference: every piece carries a light edge on its
+        // top-left and a shadow on its bottom-right, so it reads as a real puzzle piece
+        // instead of a flat tile. Both strokes are drawn inside the piece outline.
+        pt.save()
+        pt.clipPath(pp)
+        val bw2 = if (scale < 0.35f) 2.0f else 3.2f
+        pt.save(); pt.translate(-bw2 * 0.55f, -bw2 * 0.55f)
+        pt.strokePath(pp, 0x8CFFFFFF.toInt(), bw2)
+        pt.restore()
+        pt.save(); pt.translate(bw2 * 0.55f, bw2 * 0.55f)
+        pt.strokePath(pp, 0x6622303A, bw2)
+        pt.restore()
+        pt.restore()
+        // a hairline on the outline itself keeps the seam crisp between two placed pieces
         pt.strokePath(pp, if (onBoard) 0xA6FFFFFF.toInt() else 0x59FFFFFF, if (scale < 0.35f) 0.7f else 1.0f)
         if (!onBoard) pt.strokePath(pp, 0x5C22303A, if (scale < 0.35f) 1.0f else 1.4f)
         pt.restore()
