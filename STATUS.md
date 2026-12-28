@@ -1,61 +1,127 @@
-# Status: 1.3.1 published
+# بازل — handoff
 
-2026-12-28: **bazl-1.3.1** fixes the three things the phone showed on 1.3.0.
+Last updated 2026-12-28, at the end of the 1.3.1 round. Read this top to bottom before touching
+anything; it is meant to save you from rediscovering the bugs we already paid for.
 
-1. **The board was a dead grey rectangle.** Nothing was drawn on it until a piece was placed, and
-   no piece was ever placed in the 19 s of play in the recording (the board pixels are identical
-   from 0:14 to 0:31). The picture now sits faintly on the board (24%) under the pieces, on by
-   default; the frame button in the toolbar turns it off. Root cause of "no picture at all" was
-   design, not a null bitmap: the eye preview at 0:25 draws the same `playPhoto()` on the phone, so
-   the JPEG decodes fine there.
-2. **Pale, flat tray pieces.** `itemSize` multiplied by the 1.44 tab factor twice, so every tray
-   piece was drawn at 69% of its slot with a fixed-width bevel on top of it: small, washed and
-   spaced out. Pieces are now drawn at their slot size (~15% of the width, six to a row) and the
-   bevel and hairline widths scale with the piece.
-3. **Stray white circle on the selection screen.** Not drawn by the app: that screen draws no
-   circle at all, and the mark moves to wherever the finger taps (the 100 cell, then the card, then
-   a tray piece). It is the screen recorder's touch indicator.
+- Repo: `git@github.com:novyra-apps/bazl.git` (push with `GIT_SSH_COMMAND="ssh -i $HOME/keys/bazl_deploy -o IdentitiesOnly=yes" git push git@github.com:novyra-apps/bazl.git main`; no remote is configured, push by URL).
+- Working copy: `/workspace/jigsaw/android`.
+- Current: **versionCode 12 / versionName 1.3.1**. Built and gated, **not published** (see §5).
 
-Also fixed on the way:
-- `AndroidPainter.globalAlpha` was a no-op, so nothing could be drawn at reduced opacity on the
-  device (the preview harness did it correctly, which is why it never showed up there). It now
-  applies, and the alpha rides the canvas save/restore stack.
-- The game clock restarted at 0:00 on every finger down; it now starts once when a board opens.
-- The tray lift gesture turned into a horizontal scroll on small sideways drift. It now lifts on
-  a 9 px upward move, and still scrolls on a real sideways swipe.
-- `gate.sh` now runs `PhotoPaintTest`: it reads pixels back off the real Canvas and fails if the
-  board is flat grey or the tray has no photo in it.
+## 1. What 1.3.1 fixed, and where
 
+Commit **`adb7dd4`** (code) and **`1f8d4d0`** (gate tests). 1.3.0 is `287b9a4`.
 
+| Bug seen on the phone | Root cause | Fix |
+| --- | --- | --- |
+| Board was a dead grey rectangle for the whole recording | Nothing was drawn on the board until a piece was placed, and **no piece was ever placed** (board pixels are identical 0:14→0:31 in the device video). Not a null bitmap: the eye preview at 0:25 draws the same `playPhoto()` on the phone. | `Engine.guideOn` (default true) + `Render.drawBoard` draws the photo at 24% under the pieces. The frame button (toolbar slot 5) toggles it. |
+| Tray pieces pale, flat, spaced out | `Engine.layout()` set `itemSize = cellW * 1.44f * trayScale` while `drawPieceAt` scales the outline by `trayScale` alone — the 1.44 tab factor counted twice, so every piece was drawn at 69% of its slot. Bevel widths were fixed pixels on top of that. | `trayScale = min(1.45, 0.715*trayH/cellH)`, `itemSize = cellW*trayScale`, `cellH/cellW` = the **max** outline in the set (not `pieces[0]`). Bevel and hairline widths now scale with the piece: `(scale*2.9).coerceIn(1.1,3.6)` and `(scale*1.0).coerceIn(0.6,1.4)`. |
+| Nothing could be drawn at reduced opacity on the device | `AndroidPainter.globalAlpha(a) {}` was an empty method — the preview harness implemented it, the phone did not. | Real alpha (`applyAlpha`), and the alpha now rides the canvas `save`/`restore` stack (`alphaStack`). Without the stack fix the board guide's 24% leaked into every later draw. |
+| Clock restarted at 0:00 on every touch | `JigsawView.onTouchEvent` ACTION_DOWN did `startedAt = now - elapsedMs`. | Removed; `startedAt` is set once when `Screen.PLAY` opens (`lastScreen` check in `onDraw`). |
+| Dragging a piece out of the tray turned into a tray scroll | The old sideways test (`|dx|>18 && |dy|<10`) fired before the lift on any thumb drift. | Lift on `dy < -9` (or `dy < -4` with mostly-vertical motion); sideways scroll now needs `|dx|>14 && |dy|<6 && |dx|>|dy|*2.2`. |
+| White circle on the selection screen | Not ours. `drawSelect` draws no circle, and the mark moves to wherever the finger taps (100 cell → card → tray piece). It is the screen recorder's touch indicator. | Nothing. Do not "fix" it. |
 
-2026-12-28: built and published **bazl-1.3.0** on `novyra-apps/novyra-downloads`
-(https://github.com/novyra-apps/novyra-downloads/releases/tag/bazl-1.3.0). It adds the
-piece-selection screen, the purple identity and the reference toolbar. Nothing was deleted: the
-repository, its branches and the older release are all still there.
+Behaviour changes to keep in mind: toolbar slot 5 used to toggle the edges-only filter; it is now
+the picture guide. The edges filter moved to the 5th row of the in-game menu (`menuRows` is 5 long
+now, `layoutSelect()` sizes the sheet for 5 rows).
 
-## What exists
+## 2. The gate: `bash gate.sh` — 7 tests, and what each one proves
 
-- `main` at the commit that added the release gate. Clean tree, everything pushed.
-- Published release **bazl-1.3.0** on `novyra-apps/novyra-downloads`, asset `bazl-1.3.0.apk`,
-  6,044,713 bytes, md5 `477c1ee25336d8dc377b907ed8806002`, sha256
-  `7087feb9d06235954a5487f3c56ac223ba4f18881e89b234611c60757aa5d4bb`. versionCode 11 /
-  versionName 1.3.0. Signed with the same certificate as the shipped 1.0.6, so it installs over it.
-- Older: **bazl-1.1.0**, md5 `9d48b2aa39f1369526089cb1f43fcbb0` (superseded).
-- Build path for delivery: `build.sh` (aapt2 + kotlinc + d8 + apksigner, signed with `keystore.jks`).
-  Gradle exists only so the project opens in Android Studio; it is not the delivery build.
-- `GATE.md` / `gate.sh`: the mandatory release gate (launcher activity in the APK's own badging, a
-  Robolectric boot plus a first frame painted by the real Canvas, and a person looking at the frame).
-- `Feel.kt`: every number the player feels in one file, all marked PROVISIONAL.
+`gate.sh` fails loudly and never prints a green summary it did not earn. Steps:
 
-## What was never measured
+1. **aapt2 badging** — the APK carries `launchable-activity: com.novyra.bazl.MainActivity`
+   (this is what 1.0 was missing; nothing ships without it).
+2. **Robolectric, real Canvas** (`robo/`, jars in `robo/libs`, run from `/workspace/jigsaw/robo`):
+   - `RoboBootTest` (5 checks) — MainActivity boots, the view measures/lays out/draws, a 12-piece
+     board draws, a MotionEvent drag moves a piece out of the tray, onPause/onStop/onDestroy run.
+   - `RoboFrameTest` — a first frame is painted by the real Canvas and saved to
+     `robo/first-frame.png`.
+   - `PhotoPaintTest` — **reads pixels back**: the asset decodes to 900x900 with a non-black centre,
+     the board has 5960 colours and **0 flat `#CACACC` pixels** (so the picture really reaches the
+     canvas), the tray row has >300 colours, and with the guide off the board is exactly `#CACACC`.
+     This is the test that catches a `globalAlpha` regression.
+   - `DragPlaceTest` — the whole path through the real View: a piece dragged from the tray onto its
+     own slot gives `placed=1`, tray 64→63, and 5749 changed board pixels; a drop in the opposite
+     corner gives `placed=0` (the piece sits loose, not counted); a short drop over the tray returns
+     the piece. `gate.sh` greps for `placed=1 tray=63` and `wrong drop: placed=0`.
+3. **A person opens `robo/first-frame.png`.** Not optional: see §5.
 
-Snap distance, lock-animation duration, the lock sound and haptic, pinch sensitivity, and group
-versus single-piece movement were all waiting on a 20-30 s recording of the reference app. The
-values in `Feel.kt` are starting points, not measurements.
+`PhotoPaintTest` and `DragPlaceTest` live in `/workspace/jigsaw/robo/test/` — that directory is
+**outside the repo**, so it is not in git. If the sandbox is rebuilt, recreate them from `gate.sh`'s
+expectations or ask for them back; the assertions are what matter.
 
-## Layout measured from the reference (738x1600 screenshot)
+## 3. What is still missing against the reference (Jigsawscapes)
 
-Square board 88% of the width starting at 25% of the height, plain sharp-cornered `#CACACC`
-rectangle; page background `#EDEEF0`; white toolbar band 0-12% with seven flat icon slots and the
-timer in the middle; white tray band 80-91% with pieces at 77% of the band; `#F5F5F5` wordmark strip
-below it.
+- **The left photo strip.** The reference keeps the pieces in a vertical strip on the left; we use
+  the bottom tray. The parent looked at it and said to leave it ("سيبها — أنا عارف إنها زيادة عليه").
+  Do not rebuild it without a new instruction.
+- **Shop / coins / hint economy.** We have 3 hints and a daily gift; no store, no currency.
+- **Board packs / categories.** The gallery is one flat list of 24 boards.
+- **Sound and music.** Only a `ToneGenerator` blip per lock; no music, no ambient.
+- **Feel constants are still PROVISIONAL** (`Feel.kt`): snap distance, lock duration, pinch
+  sensitivity and group-vs-single movement were never measured against the reference.
+- Screens that exist: HOME, GALLERY, SELECT, PLAY, MENU, SETTINGS, WIN, CREDITS.
+
+## 4. Build, test, sign
+
+```bash
+cd /workspace/jigsaw/android
+bash build.sh        # aapt2 + kotlinc + d8 + zipalign + apksigner -> bazl.apk
+bash gate.sh         # the 7 checks above; exits non-zero on the first failure
+```
+
+- Toolchain: JDK 17 `/workspace/android/jdk17`, SDK `/workspace/android/sdk` (android-34,
+  build-tools 34.0.0), Kotlin `/workspace/android/kt/kotlinc`. **No Gradle for delivery** — Gradle
+  exists only so the project opens in Android Studio.
+- **d8 MUST include `/workspace/android/kt/kotlinc/lib/kotlin-stdlib.jar`** or the APK installs and
+  dies at launch with `NoClassDefFoundError: kotlin/jvm/internal/Intrinsics` (v1.0 and v1.0.1 shipped
+  broken that way). Check: `dexdump -l plain classes.dex | grep -c kotlin` > 1000.
+- Signing: `keystore.jks` + `keystore.properties` (`KS_PASS=...`) in the repo root, both gitignored.
+  `CN=Novyra, O=Novyra, C=TR`, SHA-256 `a7679c9b886eea342a67470314ece220d85f38df4055567cc9993a20bc04f929`.
+  It is the **same certificate as the shipped 1.0.6**, so every build installs over it. Never change
+  the password and never regenerate the key.
+- Photos must be CC0 / Public domain / CC BY only (never CC BY-SA), with artist, license, license URL
+  and source in `credits.json` and in the in-app credits screen.
+
+## 5. The trap that cost us a release
+
+**A Robolectric render that looks wrong is evidence about the app, not about the harness.** In the
+1.3.0 round the harness showed an empty board, it was written off as "harness limits", and the same
+empty board shipped to the phone. The harness was right both times.
+
+Rules that follow from it:
+
+1. Never judge a frame by "does it look plausible". **Read pixels**: count colours in the board
+   rect, assert the board is not flat `#CACACC`, assert a tray region has photo colours. That is
+   `PhotoPaintTest`; keep it in the gate.
+2. The preview (`app/src/preview`, AWT) and the device must draw the same thing. When they disagree,
+   suspect a painter method that is a no-op on one side — that is exactly what `globalAlpha` was.
+3. A device video is data: extract frames and diff the regions. "The board never changed" (0.0 mean
+   pixel difference over 19 s) proved no piece was ever placed, which is what killed the null-bitmap
+   theory.
+4. Nothing goes to the user before a person has opened the frame from the build being shipped.
+
+## 6. Release state
+
+- **bazl-1.3.1 is built, gated and pushed, but NOT published.** The APK is
+  `bazl-1.3.1.apk` in `/downloads/` and at `/workspace/jigsaw/android/bazl.apk`:
+  6,044,713 bytes, md5 `415b1c3913ac048c061ed5aebc647283`,
+  sha256 `dc4afc71b65593f4cb6692ab9a2a9dfc285843c5ecfd151d570c2bdd7a9c8353`, versionCode 12.
+- Publishing is owned by the parent's publishing agent — a task agent does not finish the release
+  upload. The last attempt stalled on the GitHub release page: the APK went into the release
+  *description* editor instead of the assets input (`#releases-upload`) and nothing was published.
+  If you are asked to publish: on `https://github.com/novyra-apps/novyra-downloads/releases/new` the
+  asset input is `document.getElementById('releases-upload')`; the description editor's input is
+  `fc-release_body` and it rejects `.apk`.
+- Published earlier: **bazl-1.3.0** (versionCode 11, md5 `477c1ee25336d8dc377b907ed8806002`) at
+  https://github.com/novyra-apps/novyra-downloads/releases/tag/bazl-1.3.0 — this is what Ahmad has
+  installed and what the 1.3.1 bugs were reported against.
+
+## 7. Older notes
+
+- Layout measured from the reference (738x1600 screenshot): square board 94% of the width starting
+  at 25% of the height, plain sharp-cornered `#CACACC` rectangle; page background `#EDEEF0`; white
+  toolbar band 0-12% with seven flat icon slots and the timer in the middle; white tray band 80-91%
+  with pieces at ~71% of the band; `#F5F5F5` wordmark strip below it.
+- Older releases: bazl-1.1.0 (md5 `9d48b2aa39f1369526089cb1f43fcbb0`), bazl-1.0.6 (the build the
+  phone had before 1.3.0).
+- Never delete the repository, its branches, its tags or old releases.
