@@ -180,7 +180,7 @@ data class Credit(
     val licenseUrl: String = ""
 )
 
-enum class Screen { HOME, GALLERY, SHEET, PLAY, SETTINGS, WIN, CREDITS }
+enum class Screen { HOME, GALLERY, SELECT, MENU, PLAY, SETTINGS, WIN, CREDITS }
 
 private enum class Press { NONE, TRAY, TRAY_SCROLL, PAN }
 
@@ -246,6 +246,19 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     var viewX = 0f
     var viewY = 0f
     val shuffleBtn = Rect()
+
+    // ---- piece-selection screen ("اختيار القطع") ----
+    /** the three counts the selection screen offers, as on the reference */
+    val selCounts = intArrayOf(64, 100, 144)
+    var selIdx = 1
+    var selectFrom = Screen.HOME
+    /** day the daily reward was taken, so it pays once a day */
+    var giftDay = -1
+    val selBack = Rect(); val selShare = Rect()
+    val selCard = Rect(); val selChip = Rect()
+    val selSheet = Rect(); val selPlay = Rect()
+    val selCells = arrayOf(Rect(), Rect(), Rect())
+    val menuRows = arrayOf(Rect(), Rect(), Rect(), Rect())
     var trayScroll = 0f
     var trayMax = 0f
 
@@ -318,6 +331,60 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
      * board 88% of the width starting at 25% of the height, tray band 10% of the
      * height, tray piece 16.8% of the width with a 1.4% gap (5 pieces visible).
      */
+    /**
+     * Geometry of the piece-selection screen. Laid out bottom-up: the play button and the three
+     * counts take what they need, and the board card gets whatever height is left, so the screen
+     * holds together on a short phone as well as on a tall one.
+     */
+    private fun layoutSelect() {
+        val u = vw / 390f
+        val headerH = 96f * u
+        selBack.x = 18f * u; selBack.y = 30f * u; selBack.w = 48f * u; selBack.h = 48f * u
+        selShare.x = vw - 18f * u - 48f * u; selShare.y = 30f * u; selShare.w = 48f * u; selShare.h = 48f * u
+        val playH = 62f * u
+        val playY = vh - 44f * u - playH
+        selPlay.x = vw * 0.09f; selPlay.y = playY; selPlay.w = vw * 0.82f; selPlay.h = playH
+        val rowH = 150f * u
+        val rowTop = playY - 36f * u - rowH
+        val slotW = vw / 3f
+        for (i in 0..2) { selCells[i].x = i * slotW; selCells[i].y = rowTop; selCells[i].w = slotW; selCells[i].h = rowH }
+        val sheetTop = rowTop - 74f * u
+        selSheet.x = 0f; selSheet.y = sheetTop; selSheet.w = vw; selSheet.h = vh - sheetTop
+        val chipW = 216f * u; val chipH = 58f * u
+        val cardTop = headerH + 8f * u
+        val cardBottom = sheetTop - 26f * u
+        var cardW = vw * 0.78f
+        var cardH = cardW * 1.28f
+        val avail = (cardBottom - cardTop).coerceAtLeast(120f * u)
+        if (cardH > avail) { cardH = avail; cardW = min(cardW, cardH / 1.28f) }
+        selCard.x = (vw - cardW) / 2f; selCard.y = cardTop; selCard.w = cardW; selCard.h = cardH
+        selChip.x = (vw - chipW) / 2f; selChip.y = selCard.b - chipH * 0.5f; selChip.w = chipW; selChip.h = chipH
+        // the in-game menu sheet: as tall as its rows, pinned to the bottom
+        val mw = vw - 32f * u
+        val mh = 74f * u
+        val mTop = vh - (40f * u + 4 * mh + 26f * u)
+        for (i in 0..3) { menuRows[i].x = 16f * u; menuRows[i].y = mTop + 40f * u + i * mh; menuRows[i].w = mw; menuRows[i].h = mh }
+    }
+
+    /** Opens the selection screen for a board, remembering where the player came from. */
+    fun openSelect(index: Int, from: Screen) {
+        photoIndex = index
+        selectFrom = from
+        count = selCounts[selIdx]
+        screen = Screen.SELECT
+        layout()
+    }
+
+    /** The daily reward: three hints, once a day. */
+    fun takeGift(): String {
+        val cal = java.util.Calendar.getInstance()
+        val day = cal.get(java.util.Calendar.YEAR) * 400 + cal.get(java.util.Calendar.DAY_OF_YEAR)
+        if (giftDay == day) return "مكافأة اليوم وصلت — بترجع بكرا"
+        giftDay = day
+        hints += 3
+        return "مكافأة اليوم: ٣ تلميحات"
+    }
+
     fun layout() {
         // the white band starts at 80% of the height (as measured) and runs to the bottom;
         // the pieces sit in its upper part
@@ -350,6 +417,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         shuffleBtn.w = 42f; shuffleBtn.h = 42f
         shuffleBtn.x = 10f
         shuffleBtn.y = trayRect.y - 54f
+        layoutSelect()
         applyView()
     }
 
@@ -828,13 +896,13 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         when (screen) {
             Screen.PLAY -> {
                 if (y < tbBand) {
-                    // slots: 0 back, 1 undo, 2 sort, 3 timer, 4 hint, 5 edges, 6 eye
+                    // slots, as on the reference: back, gift, menu, timer, hint, frame, eye
                     val slot = (x / (vw / 7f)).toInt().coerceIn(0, 6)
                     if (abs(x - tbSlot(slot)) < vw / 14f) {
                         when (slot) {
                             0 -> { screen = Screen.HOME; return true }
-                            1 -> { if (!undoPlace()) showToast("ما في شي للتراجع عنه"); return true }
-                            2 -> { sortTray(); return true }
+                            1 -> { showToast(takeGift()); return true }
+                            2 -> { screen = Screen.MENU; return true }
                             4 -> { if (useHint() == null) showToast("خلصت التلميحات") ; return true }
                             5 -> { toggleEdges(); showToast(if (edgesOnly) "قطع الحواف فقط — ${trayView().size} قطعة" else "كل القطع — ${tray.size} قطعة"); return true }
                             6 -> { previewOn = !previewOn; return true }
@@ -846,7 +914,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
             Screen.HOME -> {
                 if (y > vh - 90f) { screen = Screen.GALLERY; return true }
                 if (y > vh - 142f && y <= vh - 96f) { screen = Screen.SETTINGS; return true }
-                if (y in 106f..296f) { photoIndex = dailyIndex(); screen = Screen.SHEET; count = 64; return true }
+                if (y in 106f..296f) { openSelect(dailyIndex(), Screen.HOME); return true }
                 if (y in 340f..vh - 150f) {
                     val gap = 12f
                     val cw = (vw - 32f - gap) / 2f
@@ -854,7 +922,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                     val row = ((y + homeScroll - 348f) / (ch + gap)).toInt()
                     val col = ((vw - 16f - x) / (cw + gap)).toInt()
                     val idx = row * 2 + col
-                    if (idx in photos.indices) { photoIndex = idx; screen = Screen.SHEET; return true }
+                    if (idx in photos.indices) { openSelect(idx, Screen.HOME); return true }
                 }
                 return false
             }
@@ -867,26 +935,30 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                     val row = ((yy - 90f) / (ch + gap)).toInt()
                     val col = ((vw - 16f - x) / (cw + gap)).toInt()
                     val idx = row * 2 + col
-                    if (idx in photos.indices) { photoIndex = idx; screen = Screen.SHEET; return true }
+                    if (idx in photos.indices) { openSelect(idx, Screen.GALLERY); return true }
                 }
                 return false
             }
-            Screen.SHEET -> {
-                val sh = vh * 0.44f
-                val y0 = vh - sh
-                if (y > vh - 76f) { startGame(photoIndex, count, 7); return true }
-                val cols = 4
-                val pad = 16f; val gap = 8f
-                val cw = (vw - pad * 2 - gap * (cols - 1)) / cols
-                val ch = 40f
-                val pillsTop = y0 + 168f
-                if (y > pillsTop - 6f) {
-                    val row = ((y - pillsTop) / (ch + gap)).toInt()
-                    val col = ((vw - pad - x) / (cw + gap)).toInt()
-                    val idx = row * cols + col
-                    if (col in 0 until cols && idx in COUNTS.indices) { count = COUNTS[idx]; return true }
-                }
+            Screen.SELECT -> {
+                if (selBack.contains(x, y)) { screen = selectFrom; return true }
+                if (selShare.contains(x, y)) { onEvent?.invoke("share"); return true }
+                for (i in 0..2) if (selCells[i].contains(x, y)) { selIdx = i; count = selCounts[i]; return true }
+                if (selPlay.contains(x, y)) { startGame(photoIndex, selCounts[selIdx], 7); return true }
                 return false
+            }
+            Screen.MENU -> {
+                for (i in 0..3) if (menuRows[i].contains(x, y)) {
+                    screen = Screen.PLAY
+                    when (i) {
+                        0 -> if (!undoPlace()) showToast("ما في شي للتراجع عنه")
+                        1 -> sortTray()
+                        2 -> { screen = Screen.SELECT; selectFrom = Screen.PLAY }
+                        3 -> screen = Screen.SETTINGS
+                    }
+                    return true
+                }
+                screen = Screen.PLAY
+                return true
             }
             Screen.WIN -> {
                 if (y > vh / 2f + 30f) { screen = Screen.GALLERY; return true }

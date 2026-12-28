@@ -42,11 +42,12 @@ object Col {
     const val STRIP = 0xFFF5F5F5.toInt()     // wordmark strip under the tray (245,245,245)
     const val INK = 0xFF1F2A31.toInt()
     const val INK2 = 0xFF5A686F.toInt()
-    const val TEAL = 0xFF14574F.toInt()
-    const val TEAL2 = 0xFF2C7A6D.toInt()
-    const val TERRA = 0xFFC4623C.toInt()
-    const val SAFF = 0xFFE3A63C.toInt()
-    const val SLOT = 0x8CD6C5AA.toInt()
-    const val SLOT_LINE = 0x59786046
+    // The purple identity, measured on the reference's selection screen: a deep purple for the
+    // primary button and the selected number, a light lavender for the selected cell and the
+    // reward chip, the light gray page and white cards.
+    const val PURPLE = 0xFF5C3DA6.toInt()   // primary (109,74,182 on the reference, deepened)
+    const val PURPLE_D = 0xFF4A2E88.toInt() // pressed / gradient foot
+    const val LAV = 0xFFF2E6FA.toInt()      // selected cell (242,230,250)
+    const val LAV2 = 0xFFE7C9F9.toInt()     // reward chip (231,201,249)
     const val CARD = 0xFFFFFFFF.toInt()
 }

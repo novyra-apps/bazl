@@ -107,6 +107,16 @@ class JigsawView(context: Context) : View(context) {
 
     fun clearSave() { prefs.edit().remove("save").apply() }
 
+    /** The share button on the selection screen: hands the app's name to any app the phone has. */
+    private fun shareBoard() {
+        try {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+            send.type = "text/plain"
+            send.putExtra(android.content.Intent.EXTRA_TEXT, "بازل — قطعة قطعة، بتصير الصورة")
+            context.startActivity(android.content.Intent.createChooser(send, "مشاركة بازل"))
+        } catch (t: Throwable) { crashLog(t) }
+    }
+
     private fun crashLog(t: Throwable) {
         try {
             val sw = java.io.StringWriter()
@@ -123,7 +133,7 @@ class JigsawView(context: Context) : View(context) {
         loadPhotos()
         loadPrefs()
         engine.onEvent = { ev ->
-            beep(ev); haptic(ev)
+            if (ev == "share") shareBoard() else { beep(ev); haptic(ev) }
             if (ev == "win") { winFrames = 24; postInvalidateOnAnimation() }
         }
         renderer = Renderer(engine, images)

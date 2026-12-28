@@ -32,7 +32,8 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             Screen.PLAY -> drawPlay(pt)
             Screen.HOME -> drawHome(pt)
             Screen.GALLERY -> drawGallery(pt)
-            Screen.SHEET -> { drawHome(pt); drawSheet(pt) }
+            Screen.SELECT -> drawSelect(pt)
+            Screen.MENU -> { drawPlay(pt); drawMenu(pt) }
             Screen.WIN -> { drawPlay(pt); drawWin(pt) }
             Screen.SETTINGS -> drawSettings(pt)
             Screen.CREDITS -> drawCredits(pt)
@@ -207,14 +208,14 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             drawPieceAt(pt, p, c.x, cy, sc, true, 1f)
             if (e.selected.contains(p)) {
                 // outline follows the piece itself, plus a check badge: no UI box around a puzzle piece
-                pt.strokePath(piecePath(p, c.x, cy, sc), Col.TEAL, 2.4f)
+                pt.strokePath(piecePath(p, c.x, cy, sc), Col.PURPLE, 2.4f)
                 val bx = c.x + e.itemSize * 0.40f
                 val by = cy - e.itemSize * 0.40f
-                pt.fillRoundRect(bx - 9f, by - 9f, 18f, 18f, 9f, Col.TEAL)
+                pt.fillRoundRect(bx - 9f, by - 9f, 18f, 18f, 9f, Col.PURPLE)
                 pt.strokePath(floatArrayOf(bx - 4f, by, bx - 1f, by + 3.5f, bx + 4.5f, by - 4f), Col.WHITE, 2.0f)
             }
             if (e.hintPiece === p && System.currentTimeMillis() < e.hintUntil) {
-                pt.strokeRoundRect(c.x - e.itemSize * 0.5f, cy - e.itemSize * 0.5f, e.itemSize, e.itemSize, e.itemSize * 0.5f, Col.SAFF, 2.5f, null)
+                pt.strokeRoundRect(c.x - e.itemSize * 0.5f, cy - e.itemSize * 0.5f, e.itemSize, e.itemSize, e.itemSize * 0.5f, Col.LAV, 2.5f, null)
             }
         }
         pt.restore()
@@ -269,23 +270,35 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     private fun icon(pt: Painter, kind: Int, cx: Float, cy: Float, color: Int, w: Float = 1.9f) {
         val s = 9f
         when (kind) {
-            0 -> { // back chevron, pointing left as in the reference toolbar
-                pt.strokePath(floatArrayOf(cx + 3f, cy - 8f, cx - 5f, cy, cx + 3f, cy + 8f), color, 2.4f)
+            0 -> { // back arrow: a chevron with a tail, as on the reference
+                pt.strokePath(floatArrayOf(cx + 4f, cy - 8f, cx - 5f, cy, cx + 4f, cy + 8f), color, w)
+                pt.strokePath(floatArrayOf(cx - 5f, cy, cx + 8f, cy), color, w)
             }
             1 -> { // undo
                 pt.strokePath(floatArrayOf(cx + 5f, cy - 6f, cx - 5f, cy - 6f, cx - 5f, cy + 1f), color, w)
                 pt.strokePath(floatArrayOf(cx - 8f, cy - 3f, cx - 5f, cy - 6f, cx - 2f, cy - 3f), color, w)
                 pt.strokePath(floatArrayOf(cx - 5f, cy + 1f, cx + 1f, cy + 6f, cx + 7f, cy + 2f), color, w)
             }
-            2 -> { // hint bulb
-                pt.strokeRoundRect(cx - 6f, cy - 9f, 12f, 12f, 6f, color, w, null)
-                pt.strokePath(floatArrayOf(cx - 3f, cy + 5f, cx + 3f, cy + 5f), color, w)
-                pt.strokePath(floatArrayOf(cx - 2f, cy + 9f, cx + 2f, cy + 9f), color, w)
+            2 -> { // hint bulb: glass, neck, base
+                pt.strokeRoundRect(cx - 7f, cy - 10f, 14f, 14f, 7f, color, w, null)
+                pt.strokePath(floatArrayOf(cx - 3.5f, cy + 4f, cx - 3.5f, cy + 7f), color, w)
+                pt.strokePath(floatArrayOf(cx + 3.5f, cy + 4f, cx + 3.5f, cy + 7f), color, w)
+                pt.strokePath(floatArrayOf(cx - 4.5f, cy + 9.5f, cx + 4.5f, cy + 9.5f), color, w)
             }
-            3 -> { // edges: dashed square + plus
-                pt.strokeRoundRect(cx - 9f, cy - 9f, 18f, 18f, 3f, color, 1.7f, floatArrayOf(3.2f, 2.6f))
-                pt.strokePath(floatArrayOf(cx, cy - 5f, cx, cy + 5f), color, 1.7f)
-                pt.strokePath(floatArrayOf(cx - 5f, cy, cx + 5f, cy), color, 1.7f)
+            3 -> { // edges: the dashed frame of the reference, no plus
+                pt.strokeRoundRect(cx - 9f, cy - 9f, 18f, 18f, 2.5f, color, w, floatArrayOf(3.4f, 2.8f))
+            }
+            7 -> { // gift: present box with a ribbon and a bow
+                pt.strokeRoundRect(cx - 8f, cy - 3f, 16f, 12f, 1.6f, color, w, null)
+                pt.strokePath(floatArrayOf(cx - 9.5f, cy - 3f, cx + 9.5f, cy - 3f), color, w)
+                pt.strokePath(floatArrayOf(cx, cy - 3f, cx, cy + 9f), color, w)
+                pt.strokePath(floatArrayOf(cx, cy - 3f, cx - 5.5f, cy - 9f, cx - 1.5f, cy - 9.5f, cx, cy - 3f), color, w)
+                pt.strokePath(floatArrayOf(cx, cy - 3f, cx + 5.5f, cy - 9f, cx + 1.5f, cy - 9.5f, cx, cy - 3f), color, w)
+            }
+            8 -> { // menu: three bars
+                pt.strokePath(floatArrayOf(cx - 8f, cy - 6f, cx + 8f, cy - 6f), color, w)
+                pt.strokePath(floatArrayOf(cx - 8f, cy, cx + 8f, cy), color, w)
+                pt.strokePath(floatArrayOf(cx - 8f, cy + 6f, cx + 8f, cy + 6f), color, w)
             }
             5 -> { // sort tray: three bars of rising height (not a menu)
                 pt.strokePath(floatArrayOf(cx - 7f, cy + 7f, cx + 7f, cy + 7f), color, 1.7f)
@@ -309,25 +322,28 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
 
     private fun drawToolbar(pt: Painter) {
         // measured on the reference: flat icons straight on the white band, no card and no
-        // button boxes, seven evenly spaced slots with the timer in the middle one
+        // button boxes, seven evenly spaced slots with the timer in the middle one.
+        // Slot order follows the reference: back, gift, menu, timer, hint, frame, eye.
         val cy = e.tbY
+        val u = e.vw / 390f
         fun slot(i: Int, kind: Int, on: Boolean, badge: String? = null) {
             val cx = e.tbSlot(i)
-            if (on) pt.fillRoundRect(cx - 23f, cy - 23f, 46f, 46f, 15f, Col.PAPER2)
+            if (on) pt.fillRoundRect(cx - 26f * u, cy - 26f * u, 52f * u, 52f * u, 16f * u, Col.LAV)
             pt.save()
             pt.translate(cx, cy)
-            pt.scale(1.5f, 1.5f)
-            icon(pt, kind, 0f, 0f, if (on) Col.TEAL else Col.INK)
+            pt.scale(1.2f * u, 1.2f * u)
+            icon(pt, kind, 0f, 0f, if (on) Col.PURPLE else Col.INK, 1.7f)
             pt.restore()
             if (badge != null) {
-                pt.fillRoundRect(cx + 9f, cy - 19f, 18f, 18f, 9f, Col.TERRA)
-                pt.text(badge, cx + 18f, cy - 5f, 11f, Col.WHITE, ALIGN_CENTER, true)
+                val bx = cx + 12f * u; val by = cy - 22f * u
+                pt.fillRoundRect(bx, by, 20f * u, 20f * u, 10f * u, Col.PURPLE)
+                pt.text(badge, bx + 10f * u, by + 14f * u, 11f * u, Col.WHITE, ALIGN_CENTER, true)
             }
         }
         slot(0, 0, false)                          // back
-        slot(1, 1, false)                          // undo
-        slot(2, 5, false)                          // sort tray
-        if (e.showTime) pt.text(fmtTime(e.elapsedMs), e.tbSlot(3), cy + 8f, 22f, Col.TERRA, ALIGN_CENTER, true)
+        slot(1, 7, false)                          // daily gift
+        slot(2, 8, false)                          // menu
+        if (e.showTime) pt.text(fmtTime(e.elapsedMs), e.tbSlot(3), cy + 8f * u, 15f * u, Col.PURPLE, ALIGN_CENTER, true)
         slot(4, 2, false, e.hints.toString())      // hint
         slot(5, 3, e.edgesOnly)                    // edges
         slot(6, 4, e.previewOn)                    // eye
@@ -396,7 +412,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.fillRect(0f, e.vh - bottomBarH, e.vw, bottomBarH, Col.PAPER)
         pt.fillRoundRect(18f, e.vh - 142f, e.vw - 36f, 40f, 20f, Col.WHITE)
         pt.text("الإعدادات", e.vw / 2f, e.vh - 116f, 12f, Col.INK2, ALIGN_CENTER, false)
-        pt.fillRoundRect(18f, e.vh - 90f, e.vw - 36f, 58f, 18f, Col.TERRA)
+        pt.fillRoundRect(18f, e.vh - 90f, e.vw - 36f, 58f, 18f, Col.PURPLE)
         pt.text("اختر لوحة", e.vw / 2f, e.vh - 52f, 16f, Col.WHITE, ALIGN_CENTER, true)
     }
 
@@ -421,58 +437,115 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         e.galleryMax = ((photos.size + 1) / 2 * (ch + gap) + 100f - e.vh).coerceAtLeast(0f)
     }
 
-    private fun drawSheet(pt: Painter) {
-        pt.fillRect(0f, 0f, e.vw, e.vh, 0x66000000.toInt())
-        val sh = e.vh * 0.44f
-        val y = e.vh - sh
-        pt.fillRoundRect(0f, y, e.vw, sh, 26f, Col.WHITE)
-        // grab handle
-        pt.fillRoundRect(e.vw / 2f - 20f, y + 10f, 40f, 4f, 2f, 0x1F1F2A31)
+    /**
+     * The piece-selection screen, drawn to the reference: a back button and a share button in the
+     * header, a big card carrying the board's picture, the reward chip straddling the card's
+     * bottom edge, and a white sheet with the three counts and the play button.
+     */
+    private fun drawSelect(pt: Painter) {
+        paper(pt)
+        val u = e.vw / 390f
+        val img = photos.getOrNull(e.photoIndex)
 
-        // header: thumbnail + name + category + best time
-        val tw = 78f; val th = 78f
-        val tx = e.vw - 22f - tw
-        val ty = y + 30f
-        pt.save()
-        pt.clipRoundRect(tx, ty, tw, th, 12f)
-        photos.getOrNull(e.photoIndex)?.let { drawCover(pt, it, tx, ty, tw, th) }
-        pt.restore()
-        pt.strokeRoundRect(tx, ty, tw, th, 12f, 0x1F1F2A31, 1.2f, null)
-        val credit = e.credits.getOrNull(e.photoIndex)
-        val textRight = tx - 14f
-        pt.text(fit(pt, credit?.titleAr ?: "", textRight - 22f, 16f), textRight, ty + 22f, 16f, Col.INK, ALIGN_RIGHT, true)
-        pt.text(credit?.cat ?: "", textRight, ty + 42f, 11.5f, Col.TEAL2, ALIGN_RIGHT, false)
-        val best = e.best[e.bestKey()]
-        pt.text(if (best == null) "ما في أفضل وقت" else "أفضل وقت ${fmtTime(best)}", textRight, ty + 62f, 11.5f, Col.INK2, ALIGN_RIGHT, false)
-
-        // difficulty bar: where this count sits between the easiest and the hardest
-        val barX = 22f; val barW = e.vw - 44f; val barY = y + 132f
-        val idx = COUNTS.indexOf(e.count).coerceAtLeast(0)
-        val frac = (idx + 1f) / COUNTS.size
-        pt.fillRoundRect(barX, barY, barW, 8f, 4f, 0xFFE7E1D6.toInt())
-        pt.fillRoundRect(barX, barY, barW * frac, 8f, 4f, Col.TEAL)
-        pt.fillRoundRect(barX + barW * frac - 3f, barY - 3f, 6f, 14f, 3f, Col.WHITE)
-        pt.strokeRoundRect(barX + barW * frac - 3f, barY - 3f, 6f, 14f, 3f, Col.TEAL, 1.4f, null)
-        pt.text("سهل", barX, barY + 24f, 10.5f, Col.INK2, ALIGN_LEFT, false)
-        pt.text("خبير", barX + barW, barY + 24f, 10.5f, Col.INK2, ALIGN_RIGHT, false)
-
-        // count pills, 4 per row
-        val cols = 4
-        val pad = 16f; val gap = 8f
-        val cw = (e.vw - pad * 2 - gap * (cols - 1)) / cols
-        val ch = 40f
-        val pillsTop = y + 168f
-        COUNTS.forEachIndexed { i, n ->
-            val cx = e.vw - pad - cw - (i % cols) * (cw + gap)
-            val cy = pillsTop + (i / cols) * (ch + gap)
-            val on = n == e.count
-            pt.fillRoundRect(cx, cy, cw, ch, 14f, if (on) Col.TEAL else Col.PAPER2)
-            if (!on) pt.strokeRoundRect(cx, cy, cw, ch, 14f, 0x1A1F2A31, 1.1f, null)
-            pt.text(n.toString(), cx + cw / 2f, cy + ch * 0.62f, 15f, if (on) Col.WHITE else Col.INK, ALIGN_CENTER, true)
+        // header
+        for (b in arrayOf(e.selBack, e.selShare)) {
+            pt.save(); pt.shadow(8f * u, 3f * u, 0x1F2A2036); pt.clearShadow(); pt.restore()
+            pt.fillRoundRect(b.x, b.y, b.w, b.h, b.w / 2f, Col.WHITE)
         }
+        pt.save()
+        pt.translate(e.selBack.x + e.selBack.w / 2f, e.selBack.y + e.selBack.h / 2f)
+        pt.scale(1.15f * u, 1.15f * u)
+        icon(pt, 0, 0f, 0f, Col.INK, 2.2f)
+        pt.restore()
+        pt.save()
+        pt.translate(e.selShare.x + e.selShare.w / 2f, e.selShare.y + e.selShare.h / 2f)
+        pt.scale(1.15f * u, 1.15f * u)
+        // share: an arrow leaving a box
+        pt.strokePath(floatArrayOf(-3f, -2f, -7f, -2f, -7f, 8f, 7f, 8f, 7f, 3f), Col.INK, 2.0f)
+        pt.strokePath(floatArrayOf(0f, -9f, 0f, 3f), Col.INK, 2.0f)
+        pt.strokePath(floatArrayOf(-4f, -5f, 0f, -9f, 4f, -5f), Col.INK, 2.0f)
+        pt.restore()
+        pt.text("اختيار القطع", e.vw / 2f, e.selBack.y + e.selBack.h * 0.66f, 20f * u, Col.INK, ALIGN_CENTER, true)
 
-        pt.fillRoundRect(18f, e.vh - 76f, e.vw - 36f, 56f, 18f, Col.TERRA)
-        pt.text("ابدأ التركيب", e.vw / 2f, e.vh - 40f, 16f, Col.WHITE, ALIGN_CENTER, true)
+        // board card
+        pt.save()
+        pt.shadow(16f * u, 8f * u, 0x2E2A2036)
+        pt.fillRoundRect(e.selCard.x, e.selCard.y, e.selCard.w, e.selCard.h, 20f * u, Col.WHITE)
+        pt.clearShadow()
+        pt.restore()
+        pt.save()
+        pt.clipRoundRect(e.selCard.x, e.selCard.y, e.selCard.w, e.selCard.h, 20f * u)
+        img?.let { drawCover(pt, it, e.selCard.x, e.selCard.y, e.selCard.w, e.selCard.h) }
+        // the cut grid the reference shows over the picture, at the count that is selected
+        val gn = when (e.selCounts[e.selIdx]) { 64 -> 8; 100 -> 10; 144 -> 12; else -> 8 }
+        val cw = e.selCard.w / gn
+        val lw = (e.selCard.w / 500f).coerceIn(0.6f, 1.4f)
+        for (i in 1 until gn) {
+            pt.strokePath(floatArrayOf(e.selCard.x + i * cw, e.selCard.y, e.selCard.x + i * cw, e.selCard.b), 0x40FFFFFF, lw)
+            pt.strokePath(floatArrayOf(e.selCard.x, e.selCard.y + i * cw, e.selCard.r, e.selCard.y + i * cw), 0x40FFFFFF, lw)
+        }
+        pt.restore()
+
+        // reward chip, straddling the card's bottom edge
+        pt.save()
+        pt.shadow(10f * u, 4f * u, 0x2E2A2036)
+        pt.fillRoundRect(e.selChip.x, e.selChip.y, e.selChip.w, e.selChip.h, e.selChip.h / 2f, Col.LAV2)
+        pt.clearShadow()
+        pt.restore()
+        pt.strokeRoundRect(e.selChip.x, e.selChip.y, e.selChip.w, e.selChip.h, e.selChip.h / 2f, 0x335C3DA6, 1.4f * u, null)
+        val chipCy = e.selChip.y + e.selChip.h / 2f
+        val numSize = 17f * u
+        val labSize = 15f * u
+        val numW = pt.measureText("15", numSize, true)
+        val labW = pt.measureText("مكافأة:", labSize, true)
+        val gemW = 20f * u
+        val inner = numW + labW + gemW + 26f * u
+        var x = e.selChip.x + (e.selChip.w - inner) / 2f
+        // gem, then the amount, then the label, laid out right to left like the rest of the screen
+        pt.fillPath(floatArrayOf(x + gemW / 2f, chipCy - 9f * u, x + gemW, chipCy, x + gemW / 2f, chipCy + 9f * u, x, chipCy), 0xFFB48CE8.toInt())
+        pt.strokePath(floatArrayOf(x + gemW / 2f, chipCy - 9f * u, x + gemW, chipCy, x + gemW / 2f, chipCy + 9f * u, x, chipCy), 0xFF7B4FC4.toInt(), 1.4f * u)
+        x += gemW + 8f * u
+        pt.text("15", x, chipCy + numSize * 0.36f, numSize, Col.PURPLE_D, ALIGN_LEFT, true)
+        x += numW + 10f * u
+        pt.text("مكافأة:", x, chipCy + labSize * 0.36f, labSize, Col.PURPLE_D, ALIGN_LEFT, true)
+
+        // white sheet with the counts and the play button
+        pt.fillRoundRect(e.selSheet.x, e.selSheet.y, e.selSheet.w, e.selSheet.h, 28f * u, Col.WHITE)
+        pt.text("متوسط (مصري)", e.vw / 2f, e.selSheet.y + 40f * u, 14f * u, Col.INK2, ALIGN_CENTER, false)
+        for (i in 0..2) {
+            val c = e.selCells[i]
+            val on = i == e.selIdx
+            if (on) {
+                val bw = c.w * 0.88f; val bh = c.h * 0.80f
+                pt.fillRoundRect(c.x + (c.w - bw) / 2f, c.y + (c.h - bh) / 2f, bw, bh, 20f * u, Col.LAV)
+            }
+            val n = e.selCounts[i]
+            val size = if (on) 40f * u else 29f * u
+            pt.text(n.toString(), c.x + c.w / 2f, c.y + c.h * 0.52f, size, if (on) Col.PURPLE else 0xFFB9B6C0.toInt(), ALIGN_CENTER, true)
+            if (on) pt.text("قطعة", c.x + c.w / 2f, c.y + c.h * 0.52f + 26f * u, 12f * u, Col.PURPLE, ALIGN_CENTER, false)
+        }
+        pt.save()
+        pt.shadow(14f * u, 6f * u, 0x4D5C3DA6)
+        pt.fillRoundRect(e.selPlay.x, e.selPlay.y, e.selPlay.w, e.selPlay.h, 10f * u, Col.PURPLE)
+        pt.clearShadow()
+        pt.restore()
+        pt.text("لعب", e.vw / 2f, e.selPlay.y + e.selPlay.h * 0.66f, 19f * u, Col.WHITE, ALIGN_CENTER, true)
+    }
+
+    /** The in-game menu behind the third toolbar slot: undo, sort, another board, settings. */
+    private fun drawMenu(pt: Painter) {
+        val u = e.vw / 390f
+        pt.fillRect(0f, 0f, e.vw, e.vh, 0x66000000.toInt())
+        val top = e.menuRows[0].y - 40f * u
+        pt.fillRoundRect(0f, top, e.vw, e.vh - top, 26f * u, Col.WHITE)
+        pt.fillRoundRect(e.vw / 2f - 20f * u, top + 12f * u, 40f * u, 4f * u, 2f * u, 0x1F1F2A31)
+        pt.text("خيارات", e.vw - 22f * u, top + 34f * u, 15f * u, Col.INK2, ALIGN_RIGHT, true)
+        val labels = arrayOf("تراجع عن آخر قطعة", "ترتيب القطع", "لوحة تانية", "الإعدادات")
+        for (i in 0..3) {
+            val r = e.menuRows[i]
+            pt.fillRoundRect(r.x, r.y, r.w, r.h - 10f * u, 16f * u, Col.PAPER)
+            pt.text(labels[i], e.vw - r.x - 20f * u, r.y + r.h * 0.55f, 15f * u, Col.INK, ALIGN_RIGHT, true)
+        }
     }
 
     private fun drawWin(pt: Painter) {
@@ -491,14 +564,14 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.text("${e.count} قطعة", e.vw / 2f, y + 102f, 11.5f, Col.INK2, ALIGN_CENTER, false)
         pt.fillRoundRect(x + 20f, y + 108f, (w - 52f) / 2f, 78f, 16f, Col.PAPER2)
         pt.fillRoundRect(x + 32f + (w - 52f) / 2f, y + 108f, (w - 52f) / 2f, 78f, 16f, Col.PAPER2)
-        pt.text(fmtTime(e.elapsedMs), x + 20f + (w - 52f) / 4f, y + 148f, 22f, Col.TEAL, ALIGN_CENTER, true)
+        pt.text(fmtTime(e.elapsedMs), x + 20f + (w - 52f) / 4f, y + 148f, 22f, Col.PURPLE, ALIGN_CENTER, true)
         pt.text("وقتك", x + 20f + (w - 52f) / 4f, y + 172f, 11f, Col.INK2, ALIGN_CENTER, false)
         val firstWin = !e.hadBest
         val bx2 = x + 32f + (w - 52f) / 2f + (w - 52f) / 4f
-        pt.text(if (firstWin) "—" else fmtTime(e.lastBest), bx2, y + 148f, 22f, Col.TERRA, ALIGN_CENTER, true)
+        pt.text(if (firstWin) "—" else fmtTime(e.lastBest), bx2, y + 148f, 22f, Col.PURPLE, ALIGN_CENTER, true)
         val bestLabel = when { firstWin -> "أول مرة"; e.isNewBest -> "أفضل وقت جديد"; else -> "أفضل وقت" }
         pt.text(bestLabel, bx2, y + 172f, 11f, Col.INK2, ALIGN_CENTER, false)
-        pt.fillRoundRect(x + 20f, y + h - 82f, w - 40f, 52f, 16f, Col.TERRA)
+        pt.fillRoundRect(x + 20f, y + h - 82f, w - 40f, 52f, 16f, Col.PURPLE)
         pt.text("لوحة تانية", e.vw / 2f, y + h - 48f, 15f, Col.WHITE, ALIGN_CENTER, true)
         pt.text("الرئيسية", e.vw / 2f, y + h - 18f, 12f, Col.INK2, ALIGN_CENTER, false)
     }
@@ -515,15 +588,15 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             if (y > -lineH && y < listBottom) {
                 pt.fillRoundRect(14f, y, e.vw - 28f, lineH - 8f, 14f, Col.WHITE)
                 pt.text(c.titleAr, e.vw - 28f, y + 22f, 14f, Col.INK, ALIGN_RIGHT, true)
-                pt.text(c.cat, 28f, y + 22f, 11f, Col.TEAL2, ALIGN_LEFT, false)
+                pt.text(c.cat, 28f, y + 22f, 11f, Col.PURPLE, ALIGN_LEFT, false)
                 pt.text("${c.artist} · ${c.license}", e.vw - 28f, y + 43f, 10.5f, Col.INK2, ALIGN_RIGHT, false)
-                pt.text(fit(pt, c.licenseUrl, e.vw - 60f, 9f), e.vw - 28f, y + 60f, 9f, Col.TEAL, ALIGN_RIGHT, false)
+                pt.text(fit(pt, c.licenseUrl, e.vw - 60f, 9f), e.vw - 28f, y + 60f, 9f, Col.PURPLE, ALIGN_RIGHT, false)
                 pt.text(fit(pt, c.source, e.vw - 60f, 9f), e.vw - 28f, y + 76f, 9f, 0xFF7C8791.toInt(), ALIGN_RIGHT, false)
             }
             y += lineH
         }
         e.creditMax = (e.credits.size * lineH + 40f + 88f - e.vh).coerceAtLeast(0f)
-        pt.fillRoundRect(18f, btnTop, e.vw - 36f, 52f, 16f, Col.TEAL)
+        pt.fillRoundRect(18f, btnTop, e.vw - 36f, 52f, 16f, Col.PURPLE)
         pt.text("رجوع", e.vw / 2f, e.vh - 38f, 15f, Col.WHITE, ALIGN_CENTER, true)
     }
 
@@ -554,13 +627,13 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             pt.text(r.third, e.vw - 30f, y + 44f, 10.5f, Col.INK2, ALIGN_RIGHT, false)
             if (i < 3) {
                 val on = r.second
-                pt.fillRoundRect(28f, y + 16f, 46f, 26f, 13f, if (on) Col.TEAL2 else 0xFFD9CFC0.toInt())
+                pt.fillRoundRect(28f, y + 16f, 46f, 26f, 13f, if (on) Col.PURPLE else 0xFFD9CFC0.toInt())
                 pt.fillRoundRect(if (on) 52f else 32f, y + 19f, 20f, 20f, 10f, Col.WHITE)
             } else {
                 pt.text("›", 40f, y + 34f, 18f, Col.INK2, ALIGN_LEFT, false)
             }
         }
-        pt.fillRoundRect(18f, e.vh - 72f, e.vw - 36f, 52f, 16f, Col.TEAL)
+        pt.fillRoundRect(18f, e.vh - 72f, e.vw - 36f, 52f, 16f, Col.PURPLE)
         pt.text("رجوع", e.vw / 2f, e.vh - 38f, 15f, Col.WHITE, ALIGN_CENTER, true)
     }
 
