@@ -2,6 +2,7 @@ import com.novyra.bazl.Engine
 import kotlin.math.abs
 import com.novyra.bazl.Screen
 import com.novyra.bazl.Pt
+import com.novyra.bazl.gridFor
 
 private var pass = 0
 private var fail = 0
@@ -105,7 +106,9 @@ fun main() {
     val e4 = Engine(); e4.vw = 390f; e4.vh = 844f; e4.startGame(0, 400, 7)
     val edgeCount = e4.trayView().count { it.edge }
     e4.toggleEdges()
-    check("edges-only filter", e4.edgesOnly && e4.trayView().size == edgeCount && edgeCount == 78,
+    val g4 = gridFor(400)
+    val expectEdges = 2 * (g4[0] + g4[1]) - 4          // ring of a cols x rows grid
+    check("edges-only filter", e4.edgesOnly && e4.trayView().size == edgeCount && edgeCount == expectEdges,
         "view=${e4.trayView().size} of ${e4.tray.size}")
     // lift an edge piece while filtered
     val ep = e4.trayView()[0]

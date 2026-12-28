@@ -160,7 +160,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.fillRect(0f, t.y, e.vw, t.h, Col.WHITE)
         pt.fillRect(0f, t.y, e.vw, 1.2f, 0x1A5A6470)
         val list = e.trayView()
-        val cy = t.y + t.h / 2f + 6f
+        val cy = t.y + t.h * 0.32f
         pt.save()
         pt.clipRoundRect(0f, t.y + 2f, e.vw, t.h - 2f, 0f)
         for (i in list.indices) {
@@ -191,7 +191,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.restore()
         // no "pieces remaining" counter: the toolbar already shows placed/total
         if (e.edgesOnly) {
-            pt.text("${list.size} قطعة حواف من ${e.tray.size}", e.vw - 14f, t.y + 15f, 11f, 0xCC5A6470.toInt(), ALIGN_RIGHT, true)
+            pt.text("${list.size} قطعة حواف من ${e.tray.size}", e.vw - 14f, t.y - 8f, 11f, 0xCC5A6470.toInt(), ALIGN_RIGHT, true)
         }
         val sb = e.shuffleBtn
         pt.save()
@@ -295,6 +295,17 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     }
 
     // ---------------- home / gallery / sheet ----------------
+    /** Draws the square photo filling the rect (cover), clipped, never stretched. */
+    private fun drawCover(pt: Painter, img: GameImage, x: Float, y: Float, w: Float, h: Float) {
+        val side = max(w, h)
+        val dx = x + (w - side) / 2f
+        val dy = y + (h - side) / 2f
+        pt.save()
+        pt.clipRoundRect(x, y, w, h, 0f)
+        pt.drawImage(img, dx, dy, side, side, 1f)
+        pt.restore()
+    }
+
     private fun drawHome(pt: Painter) {
         paper(pt)
         pt.text("بازل", e.vw - 22f, 62f, 26f, Col.INK, ALIGN_RIGHT, true)
@@ -305,7 +316,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.fillRoundRect(16f, 106f, e.vw - 32f, 190f, 20f, Col.CARD)
         pt.clearShadow()
         pt.clipRoundRect(16f, 106f, e.vw - 32f, 190f, 20f)
-        photos.getOrNull(e.dailyIndex())?.let { pt.drawImage(it, 16f, 106f, e.vw - 32f, 190f, 1f) }
+        photos.getOrNull(e.dailyIndex())?.let { drawCover(pt, it, 16f, 106f, e.vw - 32f, 190f) }
         pt.restore()
         pt.text("لوحة اليوم", e.vw - 32f, 132f, 13f, Col.WHITE, ALIGN_RIGHT, true)
         pt.text("كل اللوحات", e.vw - 22f, 330f, 14f, Col.INK2, ALIGN_RIGHT, true)
@@ -317,7 +328,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         val cols = 2
         val gap = 12f
         val cw = (e.vw - 32f - gap) / cols
-        val ch = cw * 1.28f
+        val ch = cw
         val daily = e.dailyIndex()
         val grid = photos.indices.filter { it != daily }
         val rows = (grid.size + cols - 1) / cols
@@ -380,12 +391,12 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.fillRoundRect(e.vw / 2f - 20f, y + 10f, 40f, 4f, 2f, 0x1F1F2A31)
 
         // header: thumbnail + name + category + best time
-        val tw = 66f; val th = 88f
+        val tw = 78f; val th = 78f
         val tx = e.vw - 22f - tw
         val ty = y + 30f
         pt.save()
         pt.clipRoundRect(tx, ty, tw, th, 12f)
-        photos.getOrNull(e.photoIndex)?.let { pt.drawImage(it, tx, ty, tw, th, 1f) }
+        photos.getOrNull(e.photoIndex)?.let { drawCover(pt, it, tx, ty, tw, th) }
         pt.restore()
         pt.strokeRoundRect(tx, ty, tw, th, 12f, 0x1F1F2A31, 1.2f, null)
         val credit = e.credits.getOrNull(e.photoIndex)

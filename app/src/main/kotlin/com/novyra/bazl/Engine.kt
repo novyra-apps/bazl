@@ -14,13 +14,23 @@ import kotlin.math.sqrt
 class Pt(val x: Float, val y: Float)
 
 const val PW = 900f
-const val PH = 1200f
+const val PH = 900f
 
 val COUNTS = intArrayOf(12, 24, 48, 96, 100, 192, 400)
-fun gridFor(n: Int): IntArray = when (n) {
-    12 -> intArrayOf(3, 4); 24 -> intArrayOf(4, 6); 48 -> intArrayOf(6, 8)
-    96 -> intArrayOf(8, 12); 100 -> intArrayOf(10, 10); 192 -> intArrayOf(12, 16)
-    400 -> intArrayOf(16, 25); else -> intArrayOf(6, 8)
+/**
+ * Columns x rows for a piece count. The board is square (as the reference is), so the cells
+ * are square too: pick the column count closest to sqrt(n) and derive the rows from it.
+ */
+fun gridFor(n: Int): IntArray {
+    var best = 1
+    var bestErr = Int.MAX_VALUE
+    for (c in 1..n) {
+        if (n % c != 0) continue
+        val r = n / c
+        val err = kotlin.math.abs(c - r)
+        if (err < bestErr) { bestErr = err; best = c }
+    }
+    return intArrayOf(best, n / best)
 }
 
 class Group(val pieces: MutableList<Piece> = ArrayList()) {
@@ -299,15 +309,17 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
      * height, tray piece 16.8% of the width with a 1.4% gap (5 pieces visible).
      */
     fun layout() {
-        val trayH = max(84f, vh * 0.10f)
+        // the white band starts at 80% of the height (as measured) and runs to the bottom;
+        // the pieces sit in its upper part
+        val trayH = vh * 0.20f
         var bw = vw * 0.88f
-        var bh = bw * 4f / 3f
+        var bh = bw                      // square board, as measured on the reference
         val topY = vh * 0.25f
         val bottomLimit = vh - trayH - safeBottom - 12f
-        if (topY + bh > bottomLimit) { bh = bottomLimit - topY; bw = bh * 3f / 4f }
+        if (topY + bh > bottomLimit) { bh = bottomLimit - topY; bw = bh }
         base.x = (vw - bw) / 2f; base.y = topY
         base.w = bw; base.h = bh
-        trayRect.x = 0f; trayRect.y = vh - trayH - safeBottom; trayRect.w = vw; trayRect.h = trayH
+        trayRect.x = 0f; trayRect.y = vh - trayH; trayRect.w = vw; trayRect.h = trayH
         itemSize = (vw * 0.168f).coerceIn(52f, 140f)
         gap = (vw * 0.014f).coerceIn(3f, 12f)
         // the shuffle button sits in the free band above the tray, so no piece is ever covered
@@ -339,7 +351,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
 
     fun trayItemCentre(i: Int): Pt {
         val x = vw - gap - trayScroll - i * (itemSize + gap) - itemSize / 2f
-        return Pt(x, trayRect.y + trayRect.h / 2f + 10f)
+        return Pt(x, trayRect.y + trayRect.h * 0.32f)
     }
 
     /** true when this tray item has room to sit fully to the right of the shuffle lane */
