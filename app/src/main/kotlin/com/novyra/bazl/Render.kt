@@ -175,16 +175,19 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         // the reference's strip carries a wordmark. The Arabic name at this size reads as
         // stray shapes, so the mark is set in spaced Latin capitals, like the reference's own
         run {
+            // sized off the reference: its wordmark's capitals are about 4.3% of the screen
+            // width, and the mark fills the middle of the strip
             val mark = "BAZL"
-            val sz = 19f
-            var tw = -3.5f
-            for (c in mark) tw += pt.measureText(c.toString(), sz, true) + 3.5f
+            val sz = e.vw * 0.058f
+            val sp = sz * 0.20f
+            var tw = -sp
+            for (c in mark) tw += pt.measureText(c.toString(), sz, true) + sp
             var mx = e.vw / 2f - tw / 2f
-            val my = stripY + (e.vh - stripY) * 0.64f
+            val my = stripY + (e.vh - stripY) * 0.5f + sz * 0.36f
             for (c in mark) {
                 val cw = pt.measureText(c.toString(), sz, true)
                 pt.text(c.toString(), mx + cw / 2f, my, sz, 0xFFB4B8BE.toInt(), ALIGN_CENTER, true)
-                mx += cw + 3.5f
+                mx += cw + sp
             }
         }
         val list = e.trayView()
