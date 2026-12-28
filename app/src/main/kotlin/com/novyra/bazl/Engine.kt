@@ -98,9 +98,11 @@ private fun edgePts(A: Pt, B: Pt, n: Pt, kind: Int, len: Float, out: MutableList
     val uy = (B.y - A.y) / len
     val nx = n.x * kind
     val ny = n.y * kind
+    // knob size measured on the reference: the tab reaches ~21% of the cell past the edge,
+    // where our old 0.15/0.05 pair reached 31% and made every piece look bulbous
     val half = 0.100f * len
-    val neckh = 0.050f * len
-    val R = 0.150f * len
+    val neckh = 0.035f * len
+    val R = 0.100f * len
     val k = neckh + sqrt(max(R * R - half * half, 1e-6f))
     val mx = (A.x + B.x) / 2f
     val my = (A.y + B.y) / 2f
@@ -228,6 +230,12 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     val board = Rect()
     val trayRect = Rect()
     var itemSize = 78f
+    var trayScale = 1f
+    // measured: icons sit at 8.3% of the height inside a white band that ends at 12%,
+    // seven evenly spaced slots with the timer in the middle one
+    val tbBand: Float get() = vh * 0.12f
+    val tbY: Float get() = vh * 0.0833f
+    fun tbSlot(i: Int): Float = (i + 0.5f) * vw / 7f
     var gap = 6f
     var safeBottom = 18f
     var topBar = 78f
@@ -311,17 +319,26 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     fun layout() {
         // the white band starts at 80% of the height (as measured) and runs to the bottom;
         // the pieces sit in its upper part
-        val trayH = vh * 0.20f
+        // Measured on the reference (738x1600): white toolbar band 0..12% of the height,
+        // white tray band 80..91%, wordmark strip 91..100%. Tray pieces are 123px tall in a
+        // 172px band (71%), and a piece is about one board cell across.
+        val trayH = vh * 0.11f
+        val stripH = vh * 0.09f
         var bw = vw * 0.88f
         var bh = bw                      // square board, as measured on the reference
         val topY = vh * 0.25f
-        val bottomLimit = vh - trayH - safeBottom - 12f
+        val bottomLimit = vh - trayH - stripH - safeBottom - 8f
         if (topY + bh > bottomLimit) { bh = bottomLimit - topY; bw = bh }
         base.x = (vw - bw) / 2f; base.y = topY
         base.w = bw; base.h = bh
-        trayRect.x = 0f; trayRect.y = vh - trayH; trayRect.w = vw; trayRect.h = trayH
-        itemSize = (vw * 0.168f).coerceIn(52f, 140f)
-        gap = (vw * 0.014f).coerceIn(3f, 12f)
+        trayRect.x = 0f; trayRect.y = vh - trayH - stripH; trayRect.w = vw; trayRect.h = trayH
+        // a piece's outline reaches 1.44x its cell (22% tab on each side)
+        val cellH = if (pieces.isEmpty()) vw * 0.25f else pieces[0].h
+        val cellW = if (pieces.isEmpty()) vw * 0.25f else pieces[0].w
+        val kk = bw / PW
+        trayScale = min(0.71f * trayH / (cellH * 1.44f), kk)
+        itemSize = cellW * 1.44f * trayScale
+        gap = (vw * 0.012f).coerceIn(3f, 10f)
         // the shuffle button sits in the free band above the tray, so no piece is ever covered
         shuffleBtn.w = 42f; shuffleBtn.h = 42f
         shuffleBtn.x = 10f
@@ -351,7 +368,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
 
     fun trayItemCentre(i: Int): Pt {
         val x = vw - gap - trayScroll - i * (itemSize + gap) - itemSize / 2f
-        return Pt(x, trayRect.y + trayRect.h * 0.32f)
+        return Pt(x, trayRect.y + trayRect.h * 0.5f)
     }
 
     /** true when this tray item has room to sit fully to the right of the shuffle lane */
@@ -802,19 +819,17 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     fun tapUI(x: Float, y: Float): Boolean {
         when (screen) {
             Screen.PLAY -> {
-                if (y > 10f && y < 70f) {
-                    val bs = 42f
-                    for (i in 0..5) {
-                        val bx = vw - 10f - 6f - bs - i * (bs + 5f)
-                        if (x >= bx && x <= bx + bs) {
-                            when (i) {
-                                0 -> { screen = Screen.HOME; return true }
-                                1 -> { if (!undoPlace()) showToast("ما في شي للتراجع عنه"); return true }
-                                2 -> { if (useHint() == null) showToast("خلصت التلميحات") ; return true }
-                                3 -> { toggleEdges(); showToast(if (edgesOnly) "قطع الحواف فقط — ${trayView().size} قطعة" else "كل القطع — ${tray.size} قطعة"); return true }
-                                4 -> { previewOn = !previewOn; return true }
-                                5 -> { sortTray(); return true }
-                            }
+                if (y < tbBand) {
+                    // slots: 0 back, 1 undo, 2 sort, 3 timer, 4 hint, 5 edges, 6 eye
+                    val slot = (x / (vw / 7f)).toInt().coerceIn(0, 6)
+                    if (abs(x - tbSlot(slot)) < vw / 14f) {
+                        when (slot) {
+                            0 -> { screen = Screen.HOME; return true }
+                            1 -> { if (!undoPlace()) showToast("ما في شي للتراجع عنه"); return true }
+                            2 -> { sortTray(); return true }
+                            4 -> { if (useHint() == null) showToast("خلصت التلميحات") ; return true }
+                            5 -> { toggleEdges(); showToast(if (edgesOnly) "قطع الحواف فقط — ${trayView().size} قطعة" else "كل القطع — ${tray.size} قطعة"); return true }
+                            6 -> { previewOn = !previewOn; return true }
                         }
                     }
                 }

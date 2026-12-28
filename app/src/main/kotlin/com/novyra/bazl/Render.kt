@@ -41,13 +41,18 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     }
 
     private fun paper(pt: Painter) {
+        // one flat background: the two-tone band left a visible seam across the screen
         pt.fillRect(0f, 0f, e.vw, e.vh, Col.PAPER)
-        pt.fillRect(0f, 0f, e.vw, e.vh * 0.45f, 0xFFFCF7EE.toInt())
     }
 
     // ---------------- play ----------------
     private fun drawPlay(pt: Painter) {
         paper(pt)
+        // measured: a white band behind the toolbar, ending at 12% of the height with a soft edge
+        pt.fillRect(0f, 0f, e.vw, e.tbBand, Col.WHITE)
+        pt.fillRect(0f, e.tbBand, e.vw, 3f, 0x14000000)
+        pt.fillRect(0f, e.tbBand + 3f, e.vw, 4f, 0x0B000000)
+        pt.fillRect(0f, e.tbBand + 7f, e.vw, 5f, 0x06000000)
         drawBoard(pt)
         val now = System.currentTimeMillis()
         val k = e.k()
@@ -82,7 +87,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         // Measured on the reference: a plain rectangle, sharp corners, no shadow, no border
         // line. The picture is revealed piece by piece, so an empty board is just flat gray.
         val b = e.board
-        pt.fillRect(b.x, b.y, b.w, b.h, 0xFFEDEEF0.toInt())
+        pt.fillRect(b.x, b.y, b.w, b.h, Col.BOARD)
     }
 
     private fun drawPieceAt(pt: Painter, p: Piece, cx: Float, cy: Float, scale: Float, shadowed: Boolean, alpha: Float) {
@@ -149,8 +154,12 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.fillRect(0f, t.y - 6f, e.vw, 6f, 0x0F000000)
         pt.fillRect(0f, t.y, e.vw, t.h, Col.WHITE)
         pt.fillRect(0f, t.y, e.vw, 1.2f, 0x1A5A6470)
+        // measured: a lighter strip under the tray carries the wordmark, 91%..100% of the height
+        val stripY = t.y + t.h
+        pt.fillRect(0f, stripY, e.vw, e.vh - stripY, Col.STRIP)
+        pt.text("بازل", e.vw / 2f, stripY + (e.vh - stripY) * 0.64f, 25f, 0xFFC6C8CC.toInt(), ALIGN_CENTER, true)
         val list = e.trayView()
-        val cy = t.y + t.h * 0.32f
+        val cy = t.y + t.h * 0.5f
         pt.save()
         pt.clipRoundRect(0f, t.y + 2f, e.vw, t.h - 2f, 0f)
         for (i in list.indices) {
@@ -159,12 +168,8 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             // never show a piece sliced by the shuffle lane
             if (!e.trayItemVisible(i)) continue
             val p = list[i]
-            // fit the piece inside the tray band in BOTH directions: a 3:4 piece must not
-            // poke out of a 10%-of-screen tray
-            val sc = min(
-                (e.itemSize * 1.12f) / (p.w * 1.72f),
-                (t.h * 0.80f) / (p.h * 1.72f)
-            )
+            // measured on the reference: a tray piece stands 71% of the band tall
+            val sc = e.trayScale
             drawPieceAt(pt, p, c.x, cy, sc, true, 1f)
             if (e.selected.contains(p)) {
                 // outline follows the piece itself, plus a check badge: no UI box around a puzzle piece
@@ -216,8 +221,8 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     private fun icon(pt: Painter, kind: Int, cx: Float, cy: Float, color: Int, w: Float = 1.9f) {
         val s = 9f
         when (kind) {
-            0 -> { // back chevron
-                pt.strokePath(floatArrayOf(cx - 3f, cy - 8f, cx + 5f, cy, cx - 3f, cy + 8f), color, 2.4f)
+            0 -> { // back chevron, pointing left as in the reference toolbar
+                pt.strokePath(floatArrayOf(cx + 3f, cy - 8f, cx - 5f, cy, cx + 3f, cy + 8f), color, 2.4f)
             }
             1 -> { // undo
                 pt.strokePath(floatArrayOf(cx + 5f, cy - 6f, cx - 5f, cy - 6f, cx - 5f, cy + 1f), color, w)
@@ -255,33 +260,29 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     }
 
     private fun drawToolbar(pt: Painter) {
-        val x0 = 10f; val w = e.vw - 20f; val h = 60f; val y = 10f
-        pt.save()
-        pt.shadow(26f, 10f, 0x24805026)
-        pt.fillRoundRect(x0, y, w, h, 20f, Col.WHITE)
-        pt.clearShadow()
-        pt.restore()
-        val bs = 42f
-        var bx = e.vw - x0 - 6f - bs
-        fun button(kind: Int, on: Boolean, badge: String? = null) {
-            val cx = bx + bs / 2f; val cy = y + h / 2f
-            pt.fillRoundRect(bx, cy - bs / 2f, bs, bs, 14f, if (on) Col.TEAL else Col.PAPER2)
-            icon(pt, kind, cx, cy, if (on) Col.WHITE else Col.INK)
+        // measured on the reference: flat icons straight on the white band, no card and no
+        // button boxes, seven evenly spaced slots with the timer in the middle one
+        val cy = e.tbY
+        fun slot(i: Int, kind: Int, on: Boolean, badge: String? = null) {
+            val cx = e.tbSlot(i)
+            if (on) pt.fillRoundRect(cx - 23f, cy - 23f, 46f, 46f, 15f, Col.PAPER2)
+            pt.save()
+            pt.translate(cx, cy)
+            pt.scale(1.5f, 1.5f)
+            icon(pt, kind, 0f, 0f, if (on) Col.TEAL else Col.INK)
+            pt.restore()
             if (badge != null) {
-                pt.fillRoundRect(cx + 6f, cy - bs / 2f - 4f, 19f, 19f, 9.5f, Col.TERRA)
-                pt.text(badge, cx + 15.5f, cy - bs / 2f + 10f, 11f, Col.WHITE, ALIGN_CENTER, true)
+                pt.fillRoundRect(cx + 9f, cy - 19f, 18f, 18f, 9f, Col.TERRA)
+                pt.text(badge, cx + 18f, cy - 5f, 11f, Col.WHITE, ALIGN_CENTER, true)
             }
-            bx -= (bs + 5f)
         }
-        button(0, false)                                   // back
-        button(1, false)                                   // undo
-        button(2, false, e.hints.toString())               // hint
-        button(3, e.edgesOnly)                             // edges
-        button(4, e.previewOn)                             // preview
-        button(5, false)                                   // sort tray
-        // timer + progress at the far end
-        if (e.showTime) pt.text(fmtTime(e.elapsedMs), x0 + 10f, y + 28f, 18f, Col.TERRA, ALIGN_LEFT, true)
-        pt.text("${e.placed}/${e.pieces.size}", x0 + 10f, y + 48f, 13f, Col.INK, ALIGN_LEFT, true)
+        slot(0, 0, false)                          // back
+        slot(1, 1, false)                          // undo
+        slot(2, 5, false)                          // sort tray
+        if (e.showTime) pt.text(fmtTime(e.elapsedMs), e.tbSlot(3), cy + 8f, 22f, Col.TERRA, ALIGN_CENTER, true)
+        slot(4, 2, false, e.hints.toString())      // hint
+        slot(5, 3, e.edgesOnly)                    // edges
+        slot(6, 4, e.previewOn)                    // eye
     }
 
     // ---------------- home / gallery / sheet ----------------

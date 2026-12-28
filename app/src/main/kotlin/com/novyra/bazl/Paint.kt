@@ -32,10 +32,14 @@ interface Painter {
 }
 
 object Col {
-    const val PAPER = 0xFFF7F0E5.toInt()
-    const val PAPER2 = 0xFFEFE4D3.toInt()
-    const val PAPER3 = 0xFFE6D9C4.toInt()
-    const val WHITE = 0xFFFFFCF7.toInt()
+    // Palette measured on the Jigsawscapes screenshot (738x1600): neutral light gray page,
+    // pure white surfaces, and a darker gray board.
+    const val PAPER = 0xFFEDEEF0.toInt()     // page background (237,237,239)
+    const val PAPER2 = 0xFFE2E4E7.toInt()
+    const val PAPER3 = 0xFFD2D5DA.toInt()
+    const val WHITE = 0xFFFFFFFF.toInt()
+    const val BOARD = 0xFFCACACC.toInt()     // empty board (202,202,204)
+    const val STRIP = 0xFFF5F5F5.toInt()     // wordmark strip under the tray (245,245,245)
     const val INK = 0xFF1F2A31.toInt()
     const val INK2 = 0xFF5A686F.toInt()
     const val TEAL = 0xFF14574F.toInt()
@@ -44,5 +48,5 @@ object Col {
     const val SAFF = 0xFFE3A63C.toInt()
     const val SLOT = 0x8CD6C5AA.toInt()
     const val SLOT_LINE = 0x59786046
-    const val CARD = 0xFFEDE1CC.toInt()
+    const val CARD = 0xFFFFFFFF.toInt()
 }
