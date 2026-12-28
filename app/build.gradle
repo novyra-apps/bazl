@@ -1,0 +1,56 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.novyra.bazl'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'com.novyra.bazl'
+        minSdk 24
+        targetSdk 34
+        // versionCode and versionName come from app/src/main/AndroidManifest.xml, the same file build.sh reads.
+    }
+
+    buildTypes {
+        debug { }
+        release { minifyEnabled false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions { jvmTarget = '17' }
+
+    lint { abortOnError false }
+}
+
+dependencies {
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
+    testImplementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+// app/src/test/kotlin/EngineTest.kt is a plain program (it prints PASS/FAIL and exits non-zero on a
+// failure), so it is wired into `test`: one command runs everything this repo ships with.
+tasks.register('engineTests', JavaExec) {
+    group = 'verification'
+    description = 'Runs the engine suite (EngineTest).'
+    mainClass.set('EngineTestKt')
+    dependsOn 'compileDebugKotlin', 'compileDebugUnitTestKotlin'
+    doFirst {
+        classpath = files(
+            tasks.named('compileDebugKotlin').get().destinationDirectory,
+            tasks.named('compileDebugUnitTestKotlin').get().destinationDirectory
+        ) + configurations.named('debugUnitTestRuntimeClasspath').get()
+    }
+}
+
+tasks.matching { it.name == 'test' }.configureEach {
+    dependsOn 'engineTests'
+}

@@ -9,3 +9,5 @@ preview/
 .gradle/
 local.properties
 *.idsig
+.gradle/
+local.properties
