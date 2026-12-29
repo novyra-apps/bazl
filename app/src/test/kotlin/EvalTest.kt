@@ -455,5 +455,83 @@ fun main() {
     }
 
     println()
+    println("=== F. feel: the snap reach has to be a finger-sized target at every count ===")
+    run {
+        val reaches = ArrayList<String>()
+        var allInBand = true
+        for (n in intArrayOf(16, 36, 64, 100, 144, 256, 400)) {
+            val e = newEngine(n)
+            val sidePx = e.pieces.maxOf { it.w } * e.k()
+            val reach = Feel.snapReachPx(sidePx)
+            reaches.add("$n:${"%.1f".format(sidePx)}px->${"%.1f".format(reach)}px")
+            if (reach < Feel.SNAP_MIN_PX - 0.001f || reach > Feel.SNAP_MAX_PX + 0.001f) allInBand = false
+        }
+        check("F1 the snap reach stays a finger-sized target at every count", allInBand, reaches.joinToString(" "))
+
+        val e = newEngine(400)
+        val p = e.trayView()[0]
+        val k = e.k()
+        val side = p.w * k
+        drag(e, e.trayItemCentre(0).x, e.trayItemCentre(0).y,
+            e.board.x + p.cx * k + side * 1.2f, e.board.y + p.cy * k, 10, 11f)
+        check("F2 a piece 1.2 piece-widths away is not grabbed at 400 pieces", e.placed == 0 && e.movingPieces().size == 1,
+            "placed=${e.placed} side=${"%.1f".format(side)}px")
+
+        val loose = e.movingPieces()[0]
+        val go = loose.group!!
+        val from = Pt(e.board.x + (loose.cx + go.ox) * k, e.board.y + (loose.cy + go.oy) * k)
+        drag(e, from.x, from.y, e.board.x + loose.cx * k, e.board.y + loose.cy * k, 10, 11f)
+        check("F3 the same piece snaps when it is put back on its slot", e.placed == 1, "placed=${e.placed}")
+
+        val e2 = newEngine(64)
+        val q = e2.trayView()[0]
+        val k2 = e2.k()
+        val off = Feel.snapReachPx(q.w * k2) * 0.6f
+        drag(e2, e2.trayItemCentre(0).x, e2.trayItemCentre(0).y,
+            e2.board.x + q.cx * k2 + off, e2.board.y + q.cy * k2, 10, 11f)
+        check("F4 a drop inside the reach snaps", e2.placed == 1, "off=${"%.1f".format(off)}px placed=${e2.placed}")
+    }
+
+    println()
+    println("=== G. sound: synthesised, short, and it never clips ===")
+    run {
+        val kinds = listOf("lock", "line", "win", "hint", "buy")
+        val all: MutableMap<String, ShortArray> = LinkedHashMap()
+        for (k in kinds) all[k] = Sound.pcm(k)
+        val dur = all.mapValues { it.value.size * 1000 / Sound.RATE }
+        check("G1 every sound is short", dur.values.all { it in 30..600 },
+            dur.entries.joinToString(" ") { "${it.key}=${it.value}ms" })
+        var inRange = true
+        var noClip = true
+        for ((_, pcm) in all) {
+            var peak = 0
+            for (v in pcm) { val a = Math.abs(v.toInt()); if (a > peak) peak = a }
+            if (peak > 32767 || peak < 8000) inRange = false
+            if (pcm.any { it == Short.MAX_VALUE || it == Short.MIN_VALUE }) noClip = false
+        }
+        check("G2 every sound has a healthy peak and never clips", inRange && noClip)
+        var distinct = true
+        for (i in kinds.indices) for (j in i + 1 until kinds.size) {
+            val a = all[kinds[i]]!!; val b = all[kinds[j]]!!
+            val n = minOf(a.size, b.size)
+            var same = 0
+            for (t in 0 until n) if (a[t] == b[t]) same++
+            if (same.toDouble() / n > 0.9) distinct = false
+        }
+        check("G3 the five sounds are different sounds", distinct)
+        var clean = true
+        for ((_, pcm) in all) {
+            if (Math.abs(pcm[0].toInt()) > 200) clean = false
+            if (Math.abs(pcm[pcm.size - 1].toInt()) > 400) clean = false
+        }
+        check("G4 every sound starts and ends near silence", clean)
+        val lock = all["lock"]!!
+        var tail = 0.0
+        for (i in lock.size * 3 / 4 until lock.size) tail += Math.abs(lock[i].toInt())
+        val head = (0 until lock.size / 4).sumOf { Math.abs(lock[it].toInt()).toDouble() }
+        check("G5 the lock decays instead of stopping dead", tail < head * 0.35, "tail/head=${"%.2f".format(tail / head)}")
+    }
+
+    println()
     println("RESULT: $pass passed, $fail failed  (${System.currentTimeMillis() - t0}ms)")
 }

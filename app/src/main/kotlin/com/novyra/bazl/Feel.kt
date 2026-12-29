@@ -24,6 +24,19 @@ object Feel {
     /** The visual pull toward the slot starts at the same distance the drop test uses. */
     val SNAP_REACH_FRACTION: Float get() = minOf(SNAP_FRACTION, SNAP_MAX_FRACTION)
 
+    /**
+     * The reach a finger actually feels, in screen px. The fraction above is in piece units, so on
+     * a 400-piece board a quarter of a piece is 4 px - far too tight to hit - while the old fixed
+     * 24 px floor let a small piece snap from 1.3 piece-widths away, which reads as the board
+     * grabbing pieces that are clearly somewhere else. Clamped at both ends instead.
+     * PROVISIONAL: the two bounds are the part a player has to confirm by feel.
+     */
+    const val SNAP_MIN_PX = 7f
+    const val SNAP_MAX_PX = 22f
+
+    /** Snap reach for a piece whose smaller side is this many screen px. */
+    fun snapReachPx(pieceSidePx: Float): Float = (pieceSidePx * SNAP_FRACTION).coerceIn(SNAP_MIN_PX, SNAP_MAX_PX)
+
     // ---------------- lock animation ----------------
 
     /** How long a piece takes to slide the last few pixels into its slot. */

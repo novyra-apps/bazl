@@ -798,7 +798,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         magnetDX = 0f; magnetDY = 0f
         val ref = g.pieces.maxByOrNull { it.w } ?: return
         val kk = k()
-        val range = max(min(ref.w, ref.h) * Feel.SNAP_REACH_FRACTION, 24f / kk)
+        val range = Feel.snapReachPx(min(ref.w, ref.h) * kk) / kk
         var bestD = Float.MAX_VALUE
         var tx = 0f; var ty = 0f
         val homeD = hypot(g.ox, g.oy)
@@ -857,7 +857,8 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
             }
         }
         // feel: snap inside Feel.SNAP_FRACTION of the piece side, never past the ceiling
-        if (hypot(g.ox, g.oy) < max(min(ref.w, ref.h) * Feel.SNAP_REACH_FRACTION, 24f / k())) {
+        val reach = Feel.snapReachPx(min(ref.w, ref.h) * k()) / k()
+        if (hypot(g.ox, g.oy) < reach) {
             snapGroup(g)
         } else {
             onEvent?.invoke("drop")

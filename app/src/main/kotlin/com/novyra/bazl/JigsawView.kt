@@ -37,17 +37,50 @@ class JigsawView(context: Context) : View(context) {
     private val prefs by lazy { context.getSharedPreferences("bazl", Context.MODE_PRIVATE) }
     private var tone: ToneGenerator? = null
 
+    // Synthesised PCM, one static track per sound, built once. ToneGenerator stays as the
+    // fallback for a device that refuses an AudioTrack.
+    private val tracks = HashMap<String, android.media.AudioTrack>()
+    private var tracksReady = false
+
+    private fun buildTracks() {
+        if (tracksReady) return
+        tracksReady = true
+        for (k in arrayOf("lock", "line", "win", "hint", "buy")) {
+            try {
+                val pcm = Sound.pcm(k)
+                val at = android.media.AudioTrack(
+                    AudioManager.STREAM_MUSIC, Sound.RATE, android.media.AudioFormat.CHANNEL_OUT_MONO,
+                    android.media.AudioFormat.ENCODING_PCM_16BIT, pcm.size * 2, android.media.AudioTrack.MODE_STATIC
+                )
+                at.write(pcm, 0, pcm.size)
+                at.setVolume(0.9f)
+                tracks[k] = at
+            } catch (e: Throwable) { }
+        }
+    }
+
     private fun beep(kind: String) {
         if (!engine.soundOn) return
         try {
+            buildTracks()
+            val at = tracks[kind] ?: tracks["lock"]
+            if (at != null) {
+                at.stop()
+                at.reloadStaticData()
+                at.play()
+                return
+            }
+        } catch (e: Throwable) { }
+        beepTone(kind)
+    }
+
+    private fun beepTone(kind: String) {
+        try {
             if (tone == null) tone = ToneGenerator(AudioManager.STREAM_MUSIC, 45)
-            // PROVISIONAL (see Feel.kt): one short tone per lock, no rising sequence
             val t = when (kind) {
-                "snap" -> ToneGenerator.TONE_PROP_ACK        // ordinary join: one short soft tone
-                "line" -> ToneGenerator.TONE_PROP_ACK        // row or column closed: same tone
-                "win" -> ToneGenerator.TONE_PROP_PROMPT      // last piece: longer and clearer
+                "win" -> ToneGenerator.TONE_PROP_PROMPT
                 "hint" -> ToneGenerator.TONE_PROP_BEEP2
-                else -> ToneGenerator.TONE_PROP_BEEP
+                else -> ToneGenerator.TONE_PROP_ACK
             }
             val ms = when (kind) {
                 "win" -> Feel.WIN_TONE_MS

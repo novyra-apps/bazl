@@ -168,3 +168,23 @@ frame and the drawn frame are **pixel-identical** (mean channel difference 0.00)
 not cheaper there (51 ms vs 47 ms) because Java2D's scaled blit is the floor - **the device decides**.
 The gate asserts the pixels match, that the bake happens once for two frames, that placing a piece
 rebuilds it, and that the bake never costs more than 25% extra on the JVM.
+
+### 8c. 1.3.3 work (not in 1.3.2): feel, sound
+
+**Feel - the snap reach was measured, not guessed.** `SNAP_FRACTION` is a fraction of the piece, so
+at 400 pieces a quarter of a piece is 4 px: too tight to hit. The old code covered that with a fixed
+`24f / k` floor, which on a 400-piece board is 1.3 piece-widths - the board grabbed pieces that were
+clearly somewhere else. `Feel.snapReachPx()` now clamps the reach to 7..22 screen px; per count:
+16 -> 22.0, 36 -> 15.3, 64 -> 11.5, 100 -> 9.2, 144 -> 7.6, 256 -> 7.0, 400 -> 7.0 px. Still
+PROVISIONAL (the two bounds are a matter of feel), but no longer wrong by construction.
+
+**Sound - synthesised, not shipped as files.** `Sound.kt` builds every sound as PCM: a 54 ms wooden
+tick for a lock, a doubled brighter tick (110 ms) for a closed row, a three-note rising figure
+(520 ms) only for a finished board, a two-step pop for a hint, a coin pair for a purchase. All start
+and end at zero, peak 0.45 full scale, deterministic noise so the tests are stable. `JigsawView`
+plays them through one static `AudioTrack` per sound built once at startup, with the old
+`ToneGenerator` kept as the fallback. The gate checks duration, peak, no clipping, that the five
+sounds are actually different, that none clicks at the edges, and that the lock decays.
+
+Polish list (next round): at 64 pieces the seam highlight reads as thick white lines - it should be
+as quiet as it is at 400.
