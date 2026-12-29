@@ -90,7 +90,8 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             val age = now - e.flashT0
             if (age in 0 until e.flashDur) {
                 val fade = 1f - age.toFloat() / e.flashDur
-                val a = (fade * 0.62f * 255f).toInt().coerceIn(0, 255)
+                // a light touch: the whole grid flashing white on every lock is noise, not feedback
+                val a = (fade * 0.34f * 255f).toInt().coerceIn(0, 255)
                 drawSeams(pt, fg, k, (a shl 24) or 0xFFFFFF)
             }
         }
@@ -148,7 +149,11 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         if (alpha < 1f) pt.globalAlpha(alpha)
         if (shadowed) pt.shadow(7f, 4f, 0x4A2A3540)
         val pp = piecePath(p, cx, cy, scale)
-        pt.fillPath(pp, 0xFFFFFFFF.toInt())
+        // On the board a piece is its photo: filling the outline white first and then clipping the
+        // photo into it left a white hairline of bleed on every side, which is what made the seams
+        // read as thick grout at 64 pieces. In the tray the white backing is wanted - a piece there
+        // sits on white paper and needs an opaque body.
+        if (!onBoard) pt.fillPath(pp, 0xFFFFFFFF.toInt())
         pt.clearShadow()
         pt.save()
         pt.clipPath(pp)
@@ -164,18 +169,23 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         // widths follow the piece size, so a piece reads the same on a 390pt preview and a
         // 1080px phone. Fixed pixel widths made the preview's bevel three times too heavy and
         // hid the real question (does the picture draw?)
-        val bw2 = (scale * 2.9f).coerceIn(1.1f, 3.6f)
+        // On the board the seam has to stay quiet: the reference reads as a thin cut, not as a
+        // white grout line. A piece in the tray keeps the stronger bevel, because there it is an
+        // object sitting on white paper and needs the edge to read at all.
+        val bw2 = (scale * (if (onBoard) 1.5f else 2.9f)).coerceIn(0.7f, 3.6f)
+        val hi = if (onBoard) 0x2EFFFFFF else 0x78FFFFFF
+        val lo = if (onBoard) 0x3322303A else 0x6622303A
         pt.save(); pt.translate(-bw2 * 0.55f, -bw2 * 0.55f)
-        pt.strokePath(pp, 0x78FFFFFF.toInt(), bw2)
+        pt.strokePath(pp, hi, bw2)
         pt.restore()
         pt.save(); pt.translate(bw2 * 0.55f, bw2 * 0.55f)
-        pt.strokePath(pp, 0x6622303A, bw2)
+        pt.strokePath(pp, lo, bw2)
         pt.restore()
         pt.restore()
         // a hairline on the outline itself keeps the seam crisp between two placed pieces.
         // on the board it is dark, as on the reference: the cut reads as a thin shadow line
         // with the light bevel sitting above it, not as white grout between the pieces
-        val hair = (scale * 1.0f).coerceIn(0.6f, 1.4f)
+        val hair = (scale * (if (onBoard) 0.75f else 1.0f)).coerceIn(0.45f, 1.4f)
         pt.strokePath(pp, if (onBoard) 0x591F2A31 else 0x59FFFFFF, hair)
         if (!onBoard) pt.strokePath(pp, 0x5C22303A, hair * 1.4f)
         pt.restore()
@@ -189,8 +199,12 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     private fun drawSeams(pt: Painter, g: Group, k: Float, col: Int) {
         val cells = HashSet<Int>()
         for (p in g.pieces) cells.add(p.row * 1000 + p.col)
+        // only the pieces that just joined light up; without this every lock re-lit the seams of
+        // the whole group, which on a nearly finished board is the entire grid
+        val lit = if (e.flashPieces.isEmpty()) null else e.flashPieces.map { it.id }.toHashSet()
         pt.save()
         for (p in g.pieces) {
+            if (lit != null && !lit.contains(p.id)) continue
             val sides = ArrayList<Int>(4)
             if (cells.contains(p.row * 1000 + p.col - 1)) sides.add(0)
             if (cells.contains(p.row * 1000 + p.col + 1)) sides.add(1)
@@ -212,7 +226,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
                     if (on) {
                         val sx = e.board.x + ix * k
                         val sy = e.board.y + iy * k
-                        if (have) pt.strokePath(floatArrayOf(px, py, sx, sy), col, 2.0f)
+                        if (have) pt.strokePath(floatArrayOf(px, py, sx, sy), col, 1.3f)
                         px = sx; py = sy; have = true
                     } else have = false
                 }
@@ -478,22 +492,42 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     private fun drawGallery(pt: Painter) {
         paper(pt)
         pt.text("اختر لوحة", e.vw - 22f, 62f, 22f, Col.INK, ALIGN_RIGHT, true)
+
+        // packs: one chip per category, "الكل" first
+        val packs = e.packList()
+        val labels = ArrayList<String>()
+        labels.add("الكل")
+        for (p in packs) labels.add(p.first)
+        for (i in labels.indices) {
+            if (i >= e.packChips.size) break
+            val c = e.packChips[i]
+            val on = i == e.packIdx
+            pt.fillRoundRect(c.x, c.y, c.w, c.h, c.h / 2f, if (on) Col.PURPLE else Col.WHITE)
+            pt.text(labels[i], c.x + c.w / 2f, c.y + c.h * 0.64f, 11.5f, if (on) Col.WHITE else Col.INK2, ALIGN_CENTER, on)
+        }
+        val shown = e.visibleBoards()
+        val packName = if (e.packIdx == 0) "كل اللوحات" else packs.getOrNull(e.packIdx - 1)?.first ?: ""
+        pt.text("$packName · ${shown.size} لوحة", e.vw - 18f, e.galleryGridTop() - 4f, 11f, 0xFF8A94A0.toInt(), ALIGN_RIGHT, false)
+
         val cols = 2
         val gap = 12f
         val cw = (e.vw - 32f - gap) / cols
         val ch = cw * 1.28f
+        val top = e.galleryGridTop()
         pt.save()
-        pt.clipRoundRect(0f, 86f, e.vw, e.vh - 86f, 0f)
-        for (i in photos.indices) {
-            val cx = e.vw - 16f - cw - (i % cols) * (cw + gap)
-            val cy = 90f + (i / cols) * (ch + gap) - e.galleryScroll
-            if (cy > e.vh || cy + ch < 86f) continue
+        pt.clipRoundRect(0f, top - 2f, e.vw, e.vh - top + 2f, 0f)
+        for ((gi, boardIdx) in shown.withIndex()) {
+            val cx = e.vw - 16f - cw - (gi % cols) * (cw + gap)
+            val cy = top + (gi / cols) * (ch + gap) - e.galleryScroll
+            if (cy > e.vh || cy + ch < top - 2f) continue
             pt.fillRoundRect(cx, cy, cw, ch, 18f, Col.CARD)
-            photos[i]?.let { pt.drawImage(it, cx, cy, cw, ch, 1f) }
-            e.credits.getOrNull(i)?.let { pt.text(it.titleAr, cx + cw / 2f, cy + ch - 14f, 12f, Col.WHITE, ALIGN_CENTER, true) }
+            photos.getOrNull(boardIdx)?.let { pt.drawImage(it, cx, cy, cw, ch, 1f) }
+            e.credits.getOrNull(boardIdx)?.let {
+                pt.text(it.titleAr, cx + cw / 2f, cy + ch - 14f, 12f, Col.WHITE, ALIGN_CENTER, true)
+            }
         }
         pt.restore()
-        e.galleryMax = ((photos.size + 1) / 2 * (ch + gap) + 100f - e.vh).coerceAtLeast(0f)
+        e.galleryMax = ((shown.size + 1) / 2 * (ch + gap) + top + 100f - e.vh).coerceAtLeast(0f)
     }
 
     /**

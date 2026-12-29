@@ -235,6 +235,9 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     var hadBest = false
     var onEvent: ((String) -> Unit)? = null
     var galleryScroll = 0f
+    /** 0 = every board, 1..n = one of packList()'s packs */
+    var packIdx = 0
+    val packChips = ArrayList<Rect>()
     var galleryMax = 0f
     var homeScroll = 0f
     var homeMax = 0f
@@ -316,11 +319,15 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     var flashGroup: Group? = null
     var flashT0 = 0L
     var flashDur = 0L
+    /** the pieces that were just joined, so only their seams light up (not the whole group) */
+    var flashPieces: List<Piece> = emptyList()
     var hintPiece: Piece? = null
     var hintUntil = 0L
     /** tray pieces marked for a multi-piece drag */
     val selected = LinkedHashSet<Piece>()
     private class DragExtra(val g: Group, val sx: Float, val sy: Float)
+    /** pieces merged by the drop being processed right now */
+    private val joinedThisDrop = ArrayList<Piece>()
     private val dragExtras = ArrayList<DragExtra>()
     private var primaryStartX = 0f
     private var primaryStartY = 0f
@@ -353,6 +360,50 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     }
 
     fun k(): Float = board.w / PW
+
+    /**
+     * The gallery used to be one flat list of 24 boards. They are grouped into packs by the
+     * category each photo already carries in credits.json, with two spellings merged and the
+     * single sea photo folded into nature so no pack is a pack of one.
+     */
+    fun packList(): List<Pair<String, List<Int>>> {
+        val merged = LinkedHashMap<String, MutableList<Int>>()
+        for ((i, c) in credits.withIndex()) {
+            val name = when (c.cat) {
+                "زهور" -> "أزهار"
+                "بحر" -> "طبيعة"
+                else -> c.cat.ifBlank { "لوحات" }
+            }
+            merged.getOrPut(name) { ArrayList() }.add(i)
+        }
+        return merged.map { it.key to it.value }
+    }
+
+    /** The boards the gallery shows right now. */
+    fun visibleBoards(): List<Int> {
+        val packs = packList()
+        if (packIdx <= 0 || packIdx > packs.size) return photos.indices.toList()
+        return packs[packIdx - 1].second
+    }
+
+    /** Two rows of chips, four per row, right to left. */
+    private fun layoutPacks() {
+        packChips.clear()
+        val n = packList().size + 1
+        val gap = 8f
+        val w = (vw - 32f - 3 * gap) / 4f
+        val h = 34f
+        for (i in 0 until n) {
+            val row = i / 4
+            val col = i % 4
+            val x = vw - 16f - w - col * (w + gap)
+            val y = 96f + row * (h + 8f)
+            packChips.add(Rect(x, y, w, h))
+        }
+    }
+
+    /** where the gallery grid starts, under the chips */
+    fun galleryGridTop(): Float = 96f + ((packList().size + 1 + 3) / 4) * 42f + 10f
 
     fun trayView(): List<Piece> = if (edgesOnly) tray.filter { it.edge } else tray
 
@@ -474,6 +525,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         shuffleBtn.y = trayRect.y - 54f
         layoutSelect()
         layoutShop()
+        layoutPacks()
         applyView()
     }
 
@@ -837,6 +889,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
 
     private fun mergeInto(target: Group, other: Group) {
         val taken = ArrayList(other.pieces)
+        joinedThisDrop.addAll(taken)
         other.pieces.clear()
         for (q in taken) q.group = target
         target.pieces.addAll(taken)
@@ -845,6 +898,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
 
     /** Called when a dragged group is released: join neighbours it lines up with, then snap home if close. */
     fun dropGroup(g: Group) {
+        joinedThisDrop.clear()
         val ref = g.pieces.maxByOrNull { it.w } ?: return
         val tol = Feel.MERGE_FRACTION * min(ref.w, ref.h)
         var merged = true
@@ -888,6 +942,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         g.ox = 0f; g.oy = 0f
         magnetDX = 0f; magnetDY = 0f
         flashGroup = g; flashT0 = now(); flashDur = Feel.SEAM_FLASH_MS
+        flashPieces = ArrayList(joinedThisDrop)
         val before = completedLines()
         recalcPlaced()
         val after = completedLines()
@@ -1039,15 +1094,22 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                 return false
             }
             Screen.GALLERY -> {
+                for (i in packChips.indices) if (packChips[i].contains(x, y)) {
+                    packIdx = i
+                    galleryScroll = 0f
+                    return true
+                }
                 val gap = 12f
                 val cw = (vw - 32f - gap) / 2f
                 val ch = cw * 1.28f
-                if (y > 90f) {
+                val top = galleryGridTop()
+                if (y > top) {
+                    val list = visibleBoards()
                     val yy = y + galleryScroll
-                    val row = ((yy - 90f) / (ch + gap)).toInt()
+                    val row = ((yy - top) / (ch + gap)).toInt()
                     val col = ((vw - 16f - x) / (cw + gap)).toInt()
                     val idx = row * 2 + col
-                    if (idx in photos.indices) { openSelect(idx, Screen.GALLERY); return true }
+                    if (idx in list.indices) { openSelect(list[idx], Screen.GALLERY); return true }
                 }
                 return false
             }
