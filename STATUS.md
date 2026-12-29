@@ -148,3 +148,18 @@ device measurement**, it is the one number that could still hurt on a phone.
 Not built/published in this round: the sandbox was rebuilt, so `keystore.jks` and the deploy key
 are gone. Re-signing needs the original keystore + `KS_PASS` (Drive has `novyra-games.keystore`
 backed up 2026-12-15) or every build lands under a new certificate and will not install over 1.3.1.
+
+## 9. 1.3.2 published 2026-12-29 with a NEW signing key
+
+The 1.3.1 certificate (`a7679c9b…`) is gone: no keystore on Drive, none in the repository history, and
+`novyra-games.keystore` is a different key (`F0:76:4D:83…`, entry `k`). Ahmad chose a new key on
+2026-12-29 rather than hold the release.
+
+- New key: alias `bazl`, RSA 2048, validity 10000 days, DN `CN=Novyra, O=Novyra, C=TR`,
+  certificate SHA-256 `BF:98:E6:B1:5E:8A:0F:6B:6B:CD:B6:A6:C0:B4:CE:E5:4F:E6:86:9E:72:0A:D7:EA:80:BD:01:18:CF:5B:D9:B5`.
+- Stored in the vault as `Bazl release keystore (1.3.2+)` and backed up to Drive
+  `bazl-keystore-1.3.2.jks` (file id `1kkBVY7ilhH1Lznbe4FyK5tVnDL4jpq_K`). **Do not lose this one.**
+- Consequence: 1.3.2 does not install over 1.3.1; the old app must be uninstalled first.
+- Release `bazl-1.3.2` (asset `bazl-1.3.2.apk`, 6044713 bytes, md5 `089b7885a6038d6bed29d1bf832e7a21`,
+  sha256 `c3989b77b158565f15d3131c5a0dc3960e6260a5d230333c59810bd165e30f07`), commit `fd042cb`.
+- Gate on the signed APK: launcher ok, Robolectric boot/frame/photo/drag ok, 33/33 executable checks.
