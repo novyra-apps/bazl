@@ -19,6 +19,39 @@ const val PH = 900f
 // Only perfect squares: the board is square, so square pieces need cols == rows. With a
 // non-square count the cells came out 4:3 wide and every piece looked squashed on the device.
 val COUNTS = intArrayOf(16, 36, 64, 100, 144, 256, 400)
+
+/**
+ * Gems: what a board pays and what a hint costs. The selection screen has been advertising a
+ * reward chip since 1.3.0 with nothing behind it - this is the table that chip now reads.
+ */
+object Economy {
+    /** Gems a hint costs when the free ones are gone. */
+    const val HINT_PRICE = 20
+
+    /** What finishing a board of this size pays. Bigger boards pay more, superlinearly. */
+    fun rewardFor(count: Int): Int = when (count) {
+        16 -> 10
+        36 -> 12
+        64 -> 15
+        100 -> 20
+        144 -> 25
+        256 -> 40
+        400 -> 60
+        else -> max(10, (count * 0.22f).roundToInt())
+    }
+
+    /** A hint pack on the shop screen. */
+    class Pack(val hints: Int, val price: Int, val label: String, val note: String)
+
+    val packs = listOf(
+        Pack(1, 20, "تلميح واحد", "يفتحلك قطعة وحدة"),
+        Pack(3, 50, "3 تلميحات", "توفير 10 جواهر"),
+        Pack(10, 150, "10 تلميحات", "توفير 50 جوهرة")
+    )
+
+    /** The daily gift. */
+    const val GIFT_GEMS = 25
+}
 /**
  * Columns x rows for a piece count. The board is square (as the reference is), so the cells
  * are square too: pick the column count closest to sqrt(n) and derive the rows from it.
@@ -180,7 +213,7 @@ data class Credit(
     val licenseUrl: String = ""
 )
 
-enum class Screen { HOME, GALLERY, SELECT, MENU, PLAY, SETTINGS, WIN, CREDITS }
+enum class Screen { HOME, GALLERY, SELECT, MENU, PLAY, SETTINGS, WIN, CREDITS, SHOP }
 
 private enum class Press { NONE, TRAY, TRAY_SCROLL, PAN }
 
@@ -221,6 +254,14 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
     var running = false
     var win = false
     var hints = 3
+    /** gem balance: paid by finished boards, spent on hints */
+    var gems = 0
+    /** what the board that was just finished paid, for the win card */
+    var lastReward = 0
+    var shopFrom = Screen.PLAY
+    val shopCells = arrayOf(Rect(), Rect(), Rect())
+    val shopBack = Rect()
+    val shopGift = Rect()
     var edgesOnly = false
     var previewOn = false
     /**
@@ -326,7 +367,8 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         tray.addAll(pieces.shuffled())
         placed = 0; win = false; elapsedMs = 0; running = false
         viewScale = 1f; viewX = 0f; viewY = 0f; trayScroll = 0f
-        hints = 3; hintPiece = null; dragPiece = null; dragGroup = null; press = Press.NONE
+        // hints are bought now, so a new board keeps the ones the player paid for
+        hintPiece = null; dragPiece = null; dragGroup = null; press = Press.NONE
         edgesOnly = false; previewOn = false; peek = false
         screen = Screen.PLAY
         layout()
@@ -387,8 +429,9 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         val day = cal.get(java.util.Calendar.YEAR) * 400 + cal.get(java.util.Calendar.DAY_OF_YEAR)
         if (giftDay == day) return "مكافأة اليوم وصلت — بترجع بكرا"
         giftDay = day
-        hints += 3
-        return "مكافأة اليوم: ٣ تلميحات"
+        gems += Economy.GIFT_GEMS
+        onEvent?.invoke("gift")
+        return "مكافأة اليوم: ${Economy.GIFT_GEMS} جوهرة"
     }
 
     fun layout() {
@@ -430,7 +473,48 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         shuffleBtn.x = 10f
         shuffleBtn.y = trayRect.y - 54f
         layoutSelect()
+        layoutShop()
         applyView()
+    }
+
+    /** The shop: three hint packs stacked, a back button, nothing else. */
+    private fun layoutShop() {
+        val u = vw / 390f
+        shopBack.x = 18f * u; shopBack.y = vh - 84f * u; shopBack.w = vw - 36f * u; shopBack.h = 52f * u
+        val h = 92f * u
+        val gap = 14f * u
+        // centre the stack (three packs + the gift card) in the free area, so a tall phone does
+        // not get a dead band at the bottom
+        val blockH = 3 * h + 2 * gap + 22f * u + 84f * u
+        val freeTop = 140f * u
+        val freeBottom = shopBack.y - 24f * u
+        val top = freeTop + ((freeBottom - freeTop - blockH) / 2f).coerceAtLeast(0f)
+        for (i in 0..2) {
+            shopCells[i].x = 18f * u
+            shopCells[i].y = top + i * (h + gap)
+            shopCells[i].w = vw - 36f * u
+            shopCells[i].h = h
+        }
+        val giftTop = shopCells[2].b + 22f * u
+        shopGift.x = 18f * u; shopGift.y = giftTop
+        shopGift.w = vw - 36f * u; shopGift.h = 84f * u
+    }
+
+    fun openShop(from: Screen) {
+        shopFrom = from
+        screen = Screen.SHOP
+        layout()
+    }
+
+    /** Spends gems on a hint pack. Returns true when the purchase went through. */
+    fun buyPack(i: Int): Boolean {
+        val p = Economy.packs.getOrNull(i) ?: return false
+        if (gems < p.price) { showToast("بدك ${p.price} جوهرة — عندك $gems"); return false }
+        gems -= p.price
+        hints += p.hints
+        showToast(if (p.hints == 1) "صار عندك ${hints} تلميح" else "صار عندك $hints تلميح")
+        onEvent?.invoke("buy")
+        return true
     }
 
     fun applyView() {
@@ -818,6 +902,8 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
             isNewBest = prev != null && elapsedMs < prev
             if (prev == null || elapsedMs < prev) best[key] = elapsedMs
             lastBest = best[key] ?: elapsedMs
+            lastReward = Economy.rewardFor(count)
+            gems += lastReward
             onEvent?.invoke("win")
         }
     }
@@ -922,7 +1008,11 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                             0 -> { screen = Screen.HOME; return true }
                             1 -> { showToast(takeGift()); return true }
                             2 -> { screen = Screen.MENU; return true }
-                            4 -> { if (useHint() == null) showToast("خلصت التلميحات") ; return true }
+                            4 -> {
+                                if (hints <= 0) { openShop(Screen.PLAY); showToast("ما بقي تلميحات — اشتري من المتجر") }
+                                else if (useHint() == null) showToast("ما في قطع ضايعة")
+                                return true
+                            }
                             5 -> { guideOn = !guideOn; showToast(if (guideOn) "الصورة ظاهرة على اللوح" else "اللوح فاضي"); return true }
                             6 -> { previewOn = !previewOn; return true }
                         }
@@ -931,6 +1021,8 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                 return false
             }
             Screen.HOME -> {
+                // the gem chip in the header opens the shop
+                if (y in 30f..76f && x < 130f) { openShop(Screen.HOME); return true }
                 if (y > vh - 90f) { screen = Screen.GALLERY; return true }
                 if (y > vh - 142f && y <= vh - 96f) { screen = Screen.SETTINGS; return true }
                 if (y in 106f..296f) { openSelect(dailyIndex(), Screen.HOME); return true }
@@ -996,6 +1088,12 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
                     2 -> { showTime = !showTime; return true }
                     3 -> { screen = Screen.CREDITS; creditScroll = 0f; return true }
                 }
+                return false
+            }
+            Screen.SHOP -> {
+                if (shopBack.contains(x, y)) { screen = shopFrom; return true }
+                for (i in 0..2) if (shopCells[i].contains(x, y)) { buyPack(i); return true }
+                if (shopGift.contains(x, y)) { showToast(takeGift()); return true }
                 return false
             }
             Screen.CREDITS -> { if (y > vh - 80f) { screen = Screen.HOME; return true }; return false }

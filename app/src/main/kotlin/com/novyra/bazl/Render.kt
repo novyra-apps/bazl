@@ -37,6 +37,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
             Screen.WIN -> { drawPlay(pt); drawWin(pt) }
             Screen.SETTINGS -> drawSettings(pt)
             Screen.CREDITS -> drawCredits(pt)
+            Screen.SHOP -> drawShop(pt)
         }
         e.toast?.let { if (System.currentTimeMillis() < e.toastUntil) drawToast(pt, it) }
     }
@@ -378,6 +379,9 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     private fun drawHome(pt: Painter) {
         paper(pt)
         pt.text("بازل", e.vw - 22f, 62f, 26f, Col.INK, ALIGN_RIGHT, true)
+        pt.fillRoundRect(18f, 30f, 104f, 42f, 21f, Col.LAV)
+        gem(pt, 39f, 51f, 10f)
+        pt.text(e.gems.toString(), 54f, 57f, 17f, Col.PURPLE_D, ALIGN_LEFT, true)
         pt.text("قطعة قطعة، بتصير الصورة", e.vw - 22f, 88f, 13f, Col.INK2, ALIGN_RIGHT, false)
         // daily card
         pt.save()
@@ -510,7 +514,8 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         val chipCy = e.selChip.y + e.selChip.h / 2f
         val numSize = 17f * u
         val labSize = 15f * u
-        val numW = pt.measureText("15", numSize, true)
+        val reward = Economy.rewardFor(e.selCounts[e.selIdx])
+        val numW = pt.measureText(reward.toString(), numSize, true)
         val labW = pt.measureText("مكافأة:", labSize, true)
         val gemW = 20f * u
         val inner = numW + labW + gemW + 26f * u
@@ -519,7 +524,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.fillPath(floatArrayOf(x + gemW / 2f, chipCy - 9f * u, x + gemW, chipCy, x + gemW / 2f, chipCy + 9f * u, x, chipCy), 0xFFB48CE8.toInt())
         pt.strokePath(floatArrayOf(x + gemW / 2f, chipCy - 9f * u, x + gemW, chipCy, x + gemW / 2f, chipCy + 9f * u, x, chipCy), 0xFF7B4FC4.toInt(), 1.4f * u)
         x += gemW + 8f * u
-        pt.text("15", x, chipCy + numSize * 0.36f, numSize, Col.PURPLE_D, ALIGN_LEFT, true)
+        pt.text(reward.toString(), x, chipCy + numSize * 0.36f, numSize, Col.PURPLE_D, ALIGN_LEFT, true)
         x += numW + 10f * u
         pt.text("مكافأة:", x, chipCy + labSize * 0.36f, labSize, Col.PURPLE_D, ALIGN_LEFT, true)
 
@@ -565,7 +570,7 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     private fun drawWin(pt: Painter) {
         pt.fillRect(0f, 0f, e.vw, e.vh, 0xB3000000.toInt())
         val w = e.vw - 56f
-        val h = 300f
+        val h = 340f
         val x = 28f
         val y = (e.vh - h) / 2f
         pt.shadow(24f, 12f, 0x55000000)
@@ -585,9 +590,80 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         pt.text(if (firstWin) "—" else fmtTime(e.lastBest), bx2, y + 148f, 22f, Col.PURPLE, ALIGN_CENTER, true)
         val bestLabel = when { firstWin -> "أول مرة"; e.isNewBest -> "أفضل وقت جديد"; else -> "أفضل وقت" }
         pt.text(bestLabel, bx2, y + 172f, 11f, Col.INK2, ALIGN_CENTER, false)
+        // what this board paid, and the balance it left
+        val ry = y + 214f
+        pt.fillRoundRect(x + 20f, ry - 22f, w - 40f, 44f, 14f, Col.LAV)
+        gem(pt, x + w - 54f, ry, 10f)
+        pt.text("+${e.lastReward}", x + w - 70f, ry + 6f, 17f, Col.PURPLE_D, ALIGN_RIGHT, true)
+        pt.text("مجموعك: ${e.gems}", x + 36f, ry + 5f, 12f, Col.PURPLE_D, ALIGN_LEFT, true)
         pt.fillRoundRect(x + 20f, y + h - 82f, w - 40f, 52f, 16f, Col.PURPLE)
         pt.text("لوحة تانية", e.vw / 2f, y + h - 48f, 15f, Col.WHITE, ALIGN_CENTER, true)
         pt.text("الرئيسية", e.vw / 2f, y + h - 18f, 12f, Col.INK2, ALIGN_CENTER, false)
+    }
+
+    /** A faceted gem, the currency mark. */
+    private fun gem(pt: Painter, cx: Float, cy: Float, r: Float, color: Int = 0xFFB48CE8.toInt()) {
+        pt.fillPath(floatArrayOf(cx, cy - r, cx + r * 0.95f, cy - r * 0.15f, cx, cy + r, cx - r * 0.95f, cy - r * 0.15f), color)
+        pt.strokePath(floatArrayOf(cx, cy - r, cx + r * 0.95f, cy - r * 0.15f, cx, cy + r, cx - r * 0.95f, cy - r * 0.15f), 0xFF7B4FC4.toInt(), 1.2f)
+        pt.strokePath(floatArrayOf(cx - r * 0.95f, cy - r * 0.15f, cx + r * 0.95f, cy - r * 0.15f), 0xFF7B4FC4.toInt(), 1.2f)
+    }
+
+    /** The shop: the gem balance and three hint packs. */
+    private fun drawShop(pt: Painter) {
+        paper(pt)
+        val u = e.vw / 390f
+        pt.text("المتجر", e.vw - 22f * u, 60f * u, 22f * u, Col.INK, ALIGN_RIGHT, true)
+
+        val bw = 104f * u; val bh = 42f * u
+        val bx = 18f * u; val by = 32f * u
+        pt.fillRoundRect(bx, by, bw, bh, bh / 2f, Col.LAV)
+        gem(pt, bx + 21f * u, by + bh / 2f, 10f * u)
+        pt.text(e.gems.toString(), bx + 36f * u, by + bh * 0.5f + 6f * u, 17f * u, Col.PURPLE_D, ALIGN_LEFT, true)
+
+        pt.text("تلميحاتك: ${e.hints}", e.vw - 22f * u, 96f * u, 13f * u, Col.INK2, ALIGN_RIGHT, false)
+        pt.text("كل تلميح بيفتح قطعة وحدة، والجواهر بتيجي من اللوحات اللي بتخلصها", e.vw - 22f * u, 118f * u, 11f * u, 0xFF8A94A0.toInt(), ALIGN_RIGHT, false)
+
+        for (i in Economy.packs.indices) {
+            val p = Economy.packs[i]
+            val c = e.shopCells[i]
+            val afford = e.gems >= p.price
+            pt.save()
+            pt.shadow(12f * u, 5f * u, 0x1F2A2036)
+            pt.fillRoundRect(c.x, c.y, c.w, c.h, 18f * u, Col.WHITE)
+            pt.clearShadow()
+            pt.restore()
+            val ink = if (afford) Col.INK else 0xFFB9B6C0.toInt()
+            pt.save()
+            pt.translate(c.x + c.w - 44f * u, c.y + c.h * 0.42f)
+            pt.scale(1.45f * u, 1.45f * u)
+            icon(pt, 2, 0f, 0f, if (afford) Col.PURPLE else 0xFFB9B6C0.toInt(), 1.8f)
+            pt.restore()
+            pt.text(p.label, c.x + c.w - 74f * u, c.y + c.h * 0.40f, 15f * u, ink, ALIGN_RIGHT, true)
+            pt.text(p.note, c.x + c.w - 74f * u, c.y + c.h * 0.66f, 10.5f * u, Col.INK2, ALIGN_RIGHT, false)
+            val pw = 84f * u; val ph = 36f * u
+            val px = c.x + 14f * u; val py = c.y + (c.h - ph) / 2f
+            pt.fillRoundRect(px, py, pw, ph, ph / 2f, if (afford) Col.PURPLE else 0xFFE4E2E6.toInt())
+            gem(pt, px + 19f * u, py + ph / 2f, 9f * u, if (afford) 0xFFE7C9F9.toInt() else 0xFFB9B6C0.toInt())
+            pt.text(p.price.toString(), px + 32f * u, py + ph * 0.5f + 6f * u, 15f * u,
+                if (afford) Col.WHITE else 0xFF9A97A0.toInt(), ALIGN_LEFT, true)
+        }
+        val g = e.shopGift
+        pt.save()
+        pt.shadow(12f * u, 5f * u, 0x1F2A2036)
+        pt.fillRoundRect(g.x, g.y, g.w, g.h, 18f * u, Col.LAV)
+        pt.clearShadow()
+        pt.restore()
+        pt.save()
+        pt.translate(g.x + g.w - 46f * u, g.y + g.h * 0.44f)
+        pt.scale(1.5f * u, 1.5f * u)
+        icon(pt, 7, 0f, 0f, Col.PURPLE, 1.8f)
+        pt.restore()
+        pt.text("مكافأة اليوم", g.x + g.w - 78f * u, g.y + g.h * 0.40f, 15f * u, Col.PURPLE_D, ALIGN_RIGHT, true)
+        pt.text("جوهرة مجانية كل يوم", g.x + g.w - 78f * u, g.y + g.h * 0.66f, 10.5f * u, 0xFF7B6A93.toInt(), ALIGN_RIGHT, false)
+        gem(pt, g.x + 54f * u, g.y + g.h / 2f, 10f * u)
+        pt.text("+${Economy.GIFT_GEMS}", g.x + 70f * u, g.y + g.h * 0.5f + 6f * u, 16f * u, Col.PURPLE_D, ALIGN_LEFT, true)
+        pt.fillRoundRect(e.shopBack.x, e.shopBack.y, e.shopBack.w, e.shopBack.h, 16f * u, Col.PURPLE)
+        pt.text("رجوع", e.vw / 2f, e.shopBack.y + e.shopBack.h * 0.66f, 15f * u, Col.WHITE, ALIGN_CENTER, true)
     }
 
     private fun drawCredits(pt: Painter) {

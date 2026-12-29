@@ -303,5 +303,57 @@ fun main() {
     }
 
     println()
+    println("=== D. gems: what a board pays, what a hint costs ===")
+    run {
+        check("D1 the reward table matches the chip", Economy.rewardFor(64) == 15 && Economy.rewardFor(100) == 20 && Economy.rewardFor(144) == 25,
+            "64=${Economy.rewardFor(64)} 100=${Economy.rewardFor(100)} 144=${Economy.rewardFor(144)} 400=${Economy.rewardFor(400)}")
+        val e = newEngine(12)
+        val before = e.gems
+        while (e.tray.isNotEmpty()) {
+            val p = e.trayView()[0]
+            drag(e, e.trayItemCentre(0).x, e.trayItemCentre(0).y, e.board.x + p.cx * e.k(), e.board.y + p.cy * e.k(), 10, 11f)
+        }
+        check("D2 finishing a board pays gems", e.gems == before + Economy.rewardFor(12) && e.lastReward == Economy.rewardFor(12),
+            "gems=$before -> ${e.gems} reward=${e.lastReward}")
+
+        val e2 = newEngine(64)
+        e2.gems = 60
+        e2.hints = 0
+        val bought = e2.buyPack(1)   // 3 hints for 50
+        check("D3 buying a pack spends gems and adds hints", bought && e2.gems == 10 && e2.hints == 3,
+            "gems=${e2.gems} hints=${e2.hints}")
+        val poor = e2.buyPack(2)     // 10 hints for 150, only 10 gems left
+        check("D4 a pack you cannot afford changes nothing", !poor && e2.gems == 10 && e2.hints == 3,
+            "gems=${e2.gems} hints=${e2.hints} toast=${e2.toast}")
+
+        val e3 = newEngine(64)
+        e3.hints = 0
+        e3.tapUI(slotX(e3, 4), e3.tbY)
+        check("D5 the hint button with no hints opens the shop", e3.screen == Screen.SHOP, "screen=${e3.screen}")
+        e3.tapUI(e3.shopBack.x + 5f, e3.shopBack.y + 5f)
+        check("D6 shop back returns to the board", e3.screen == Screen.PLAY, "screen=${e3.screen}")
+
+        val e4 = newEngine(64)
+        e4.hints = 2
+        e4.startGame(1, 100, 7)
+        check("D7 bought hints survive a new board", e4.hints == 2, "hints=${e4.hints}")
+
+        val e5 = newEngine(64)
+        e5.giftDay = -1
+        e5.gems = 0
+        e5.takeGift()
+        val afterFirst = e5.gems
+        e5.takeGift()
+        check("D8 the daily gift pays once a day", afterFirst == Economy.GIFT_GEMS && e5.gems == afterFirst,
+            "gems=${e5.gems}")
+
+        val e6 = newEngine(64)
+        e6.gems = 55
+        e6.openShop(Screen.HOME)
+        e6.tapUI(e6.shopCells[0].x + 40f, e6.shopCells[0].y + 20f)
+        check("D9 tapping a pack in the shop buys it", e6.gems == 35 && e6.hints == 4, "gems=${e6.gems} hints=${e6.hints}")
+    }
+
+    println()
     println("RESULT: $pass passed, $fail failed  (${System.currentTimeMillis() - t0}ms)")
 }

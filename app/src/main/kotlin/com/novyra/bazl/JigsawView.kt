@@ -74,6 +74,9 @@ class JigsawView(context: Context) : View(context) {
         engine.soundOn = prefs.getBoolean("sound", true)
         engine.vibrateOn = prefs.getBoolean("vibrate", true)
         engine.showTime = prefs.getBoolean("timer", true)
+        engine.gems = prefs.getInt("gems", 0)
+        engine.hints = prefs.getInt("hints", 3)
+        engine.giftDay = prefs.getInt("giftDay", -1)
         val b = prefs.getString("best", "") ?: ""
         for (part in b.split(";")) {
             val kv = part.split("=")
@@ -88,6 +91,9 @@ class JigsawView(context: Context) : View(context) {
             .putBoolean("vibrate", engine.vibrateOn)
             .putBoolean("timer", engine.showTime)
             .putString("best", b)
+            .putInt("gems", engine.gems)
+            .putInt("hints", engine.hints)
+            .putInt("giftDay", engine.giftDay)
             .apply()
     }
 
@@ -135,6 +141,7 @@ class JigsawView(context: Context) : View(context) {
         loadPrefs()
         engine.onEvent = { ev ->
             if (ev == "share") shareBoard() else { beep(ev); haptic(ev) }
+            if (ev == "buy" || ev == "gift" || ev == "win") savePrefs()
             if (ev == "win") { winFrames = 24; postInvalidateOnAnimation() }
         }
         renderer = Renderer(engine, images)
