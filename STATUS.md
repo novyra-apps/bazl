@@ -125,3 +125,26 @@ Rules that follow from it:
 - Older releases: bazl-1.1.0 (md5 `9d48b2aa39f1369526089cb1f43fcbb0`), bazl-1.0.6 (the build the
   phone had before 1.3.0).
 - Never delete the repository, its branches, its tags or old releases.
+
+## 8. Dec 29 round: the win dialog never opened (fixed), tray scroll direction (fixed)
+
+Two defects found by writing executable tests for the paths the gate never touched. Both are in
+`Engine.kt`, both covered by `app/src/test/kotlin/EvalTest.kt` (step 2b of `gate.sh`, no Robolectric
+needed):
+
+1. **Finishing a board never showed the win dialog.** `snapGroup()` set `win = true` but nothing
+   ever set `screen = Screen.WIN`, so `drawWin`, the win screen's tap handling and the "best time"
+   card were unreachable code. Every board ended on a dead, completed board with no way forward
+   except the toolbar. Fixed: `screen = Screen.WIN` when the last piece lands.
+2. **The tray only scrolled one way.** `trayScroll = pressScroll + (sx - pressX)` moved the strip
+   the wrong way: a finger swiping left (the natural gesture to reach later pieces) was clamped to
+   0, and only a right swipe moved anything. Fixed to `pressScroll - (sx - pressX)`.
+
+Also measured in this round: 400 pieces (20x20) build in ~2 ms, all 400 place by dragging at
+~0.7 ms per drag, 40/40 board taps hit their piece, 1000 hit probes in 50 ms, a full 400-piece
+frame draws in ~310 ms through the JVM/AWT painter (7 MB heap) - **the draw cost needs a real
+device measurement**, it is the one number that could still hurt on a phone.
+
+Not built/published in this round: the sandbox was rebuilt, so `keystore.jks` and the deploy key
+are gone. Re-signing needs the original keystore + `KS_PASS` (Drive has `novyra-games.keystore`
+backed up 2026-12-15) or every build lands under a new certificate and will not install over 1.3.1.

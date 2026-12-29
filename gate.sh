@@ -1,8 +1,8 @@
 #!/bin/bash
 # Release gate. Fails loudly at the first broken step; never prints a green summary it did not earn.
 set -u
-ROOT=/workspace/jigsaw/android
-ROBO=/workspace/jigsaw/robo
+ROOT=${BAZL_ROOT:-/workspace/jigsaw/android}
+ROBO=${BAZL_ROBO:-/workspace/jigsaw/robo}
 BT=/workspace/android/sdk/build-tools/34.0.0
 AJ=/workspace/android/sdk/platforms/android-34/android.jar
 export JAVA_HOME=/workspace/android/jdk17
@@ -38,6 +38,17 @@ grep -q "flatGrey=0/" /tmp/gate-robo.log || fail "the board is flat grey on the 
 # the full drag: a piece dropped on its own slot must be counted as placed
 grep -q "placed=1 tray=63" /tmp/gate-robo.log || fail "dropping a piece on its slot did not place it"
 grep -q "wrong drop: placed=0" /tmp/gate-robo.log || fail "a wrong drop was counted as placed"
+
+echo "== 2b. engine + paths + 400 pieces + the four reported bugs (JVM, same sources) =="
+cd "$ROOT" || fail "no repository at $ROOT"
+KC=/workspace/android/kt/kotlinc/bin/kotlinc
+[ -x "$KC" ] || fail "no kotlinc at $KC"
+"$KC" -nowarn app/src/main/kotlin/com/novyra/bazl/Engine.kt app/src/main/kotlin/com/novyra/bazl/Paint.kt \
+  app/src/main/kotlin/com/novyra/bazl/Render.kt app/src/main/kotlin/com/novyra/bazl/Feel.kt \
+  app/src/test/kotlin/AwtPainter.kt app/src/test/kotlin/EvalTest.kt -include-runtime -d /tmp/gate-eval.jar \
+  || fail "eval tests do not compile"
+java -Djava.awt.headless=true -Dbazl.root="$ROOT" -jar /tmp/gate-eval.jar | tee /tmp/gate-eval.log
+grep -q "RESULT: .* 0 failed" /tmp/gate-eval.log || fail "engine/paths/400-piece tests failed"
 
 echo "== 3. look at the frame =="
 FRAME=$ROBO/first-frame.png
