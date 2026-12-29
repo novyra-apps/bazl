@@ -527,7 +527,7 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
             Press.TRAY_SCROLL -> {
                 val dy = sy - pressY
                 if (dy < -16f && pressPiece != null) { liftFromTray(pressPiece!!, sx, sy); return }
-                trayScroll = (pressScroll + (sx - pressX)).coerceIn(0f, trayMax)
+                trayScroll = (pressScroll - (sx - pressX)).coerceIn(0f, trayMax)
             }
             Press.TRAY -> {
                 val dx = sx - pressX; val dy = sy - pressY
@@ -809,6 +809,9 @@ class Engine(var photos: List<String> = List(10) { "photo$it" }) {
         onEvent?.invoke(if (after > before) "line" else "snap")
         if (placed == pieces.size) {
             win = true; running = false
+            // the dialog used to never open: nothing ever switched the screen, so the win
+            // branch in tapUI and drawWin were unreachable code
+            screen = Screen.WIN
             val key = bestKey()
             val prev = best[key]
             hadBest = prev != null
