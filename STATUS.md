@@ -126,7 +126,7 @@ Rules that follow from it:
   phone had before 1.3.0).
 - Never delete the repository, its branches, its tags or old releases.
 
-## 8. Dec 29 round: the win dialog never opened (fixed), tray scroll direction (fixed)
+## 8. Dec 29 round: gems, a shop, and a baked board: the win dialog never opened (fixed), tray scroll direction (fixed)
 
 Two defects found by writing executable tests for the paths the gate never touched. Both are in
 `Engine.kt`, both covered by `app/src/test/kotlin/EvalTest.kt` (step 2b of `gate.sh`, no Robolectric
@@ -148,3 +148,23 @@ device measurement**, it is the one number that could still hurt on a phone.
 Not built/published in this round: the sandbox was rebuilt, so `keystore.jks` and the deploy key
 are gone. Re-signing needs the original keystore + `KS_PASS` (Drive has `novyra-games.keystore`
 backed up 2026-12-15) or every build lands under a new certificate and will not install over 1.3.1.
+
+### 8b. What was added after the evaluation
+
+**Gems (the chip that used to lie).** `Economy` in `Engine.kt` owns the numbers: a finished board
+pays 10/12/15/20/25/40/60 gems for 16/36/64/100/144/256/400 pieces, a hint costs 20, the daily gift
+pays 25 once a day. `Screen.SHOP` is new: three hint packs (1/20, 3/50, 10/150), a greyed-out state
+you cannot afford, the daily-gift card, and a back button to wherever it was opened from. Entry
+points: the gem chip on HOME, the hint button when hints run out, and the win card. Bought hints now
+survive a new board (`startGame` no longer resets them), and gems/hints/gift-day are persisted in
+`SharedPreferences` - the gift day was not saved before, so the daily gift could be taken every
+launch.
+
+**Baked board (`Painter.offscreen`).** The placed pieces are drawn once into an offscreen surface
+and blitted as one image; the bake is rebuilt only when the photo, the piece count, the placed count
+or the board rect changes. Painters that cannot hand out a surface return null and the renderer
+draws every piece as before. Measured in the JVM/AWT harness at 400 pieces / 300 placed: the baked
+frame and the drawn frame are **pixel-identical** (mean channel difference 0.00), and the bake is
+not cheaper there (51 ms vs 47 ms) because Java2D's scaled blit is the floor - **the device decides**.
+The gate asserts the pixels match, that the bake happens once for two frames, that placing a piece
+rebuilds it, and that the bake never costs more than 25% extra on the JVM.

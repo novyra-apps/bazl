@@ -21,7 +21,8 @@ class AwtImage(val buf: BufferedImage) : GameImage {
  * The same Painter the phone implements, drawn with java.awt. Used to render screens to PNG from
  * the exact Render.kt the APK runs, so a preview cannot drift from the device.
  */
-class AwtPainter(val g: Graphics2D) : Painter {
+class AwtPainter(var g: Graphics2D) : Painter {
+    private var saved: Graphics2D? = null
     private val stack = ArrayDeque<Pair<AffineTransform, java.awt.Shape?>>()
     private val alphaStack = ArrayDeque<Float>()
     private var alpha = 1f
@@ -103,6 +104,27 @@ class AwtPainter(val g: Graphics2D) : Painter {
     }
     override fun shadow(blur: Float, dy: Float, color: Int) { }
     override fun clearShadow() { }
+    override val pixelScale: Float get() = g.transform.scaleX.toFloat()
+
+    override fun offscreen(w: Int, h: Int): GameImage =
+        AwtImage(BufferedImage(w.coerceAtLeast(1), h.coerceAtLeast(1), BufferedImage.TYPE_INT_ARGB))
+
+    override fun beginOffscreen(img: GameImage, originX: Float, originY: Float) {
+        val b = (img as AwtImage).buf
+        val ng = b.createGraphics()
+        ng.setRenderingHints(g.renderingHints)
+        ng.scale(pixelScale.toDouble(), pixelScale.toDouble())
+        ng.translate(-originX.toDouble(), -originY.toDouble())
+        saved = g
+        g = ng
+    }
+
+    override fun endOffscreen() {
+        g.dispose()
+        saved?.let { g = it }
+        saved = null
+    }
+
     override fun globalAlpha(a: Float) { alpha = a; apply() }
 
     private fun toPath(pts: FloatArray): Path2D.Float {

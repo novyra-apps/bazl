@@ -14,7 +14,8 @@ class BitmapImage(val bmp: Bitmap) : GameImage {
     override val h get() = bmp.height
 }
 
-class AndroidPainter(val c: Canvas, val density: Float) : Painter {
+class AndroidPainter(var c: Canvas, val density: Float) : Painter {
+    private var savedCanvas: Canvas? = null
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -81,6 +82,21 @@ class AndroidPainter(val c: Canvas, val density: Float) : Painter {
      * (the picture guide under the pieces, the preview overlay, a fading ghost) came out at full
      * strength on the phone while the preview showed it correctly.
      */
+    override fun offscreen(w: Int, h: Int): GameImage? =
+        BitmapImage(Bitmap.createBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1), Bitmap.Config.ARGB_8888))
+
+    override fun beginOffscreen(img: GameImage, originX: Float, originY: Float) {
+        val b = (img as BitmapImage).bmp
+        savedCanvas = c
+        c = Canvas(b)
+        c.translate(-originX, -originY)
+    }
+
+    override fun endOffscreen() {
+        savedCanvas?.let { c = it }
+        savedCanvas = null
+    }
+
     override fun globalAlpha(a: Float) { gAlpha = a.coerceIn(0f, 1f) }
 
     private fun buildPath(pts: FloatArray) {

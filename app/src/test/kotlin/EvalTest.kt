@@ -355,5 +355,105 @@ fun main() {
     }
 
     println()
+    println("=== E. baked board: the same pixels with less work ===")
+    run {
+        val e = newEngine(400)
+        var placedNow = 0
+        while (e.tray.isNotEmpty() && placedNow < 300) {
+            val p = e.trayView()[0]
+            drag(e, e.trayItemCentre(0).x, e.trayItemCentre(0).y, e.board.x + p.cx * e.k(), e.board.y + p.cy * e.k(), 10, 11f)
+            placedNow++
+        }
+        val scale = 2
+        fun painterOn(img: BufferedImage): AwtPainter {
+            val g = img.createGraphics()
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            g.scale(scale.toDouble(), scale.toDouble())
+            return AwtPainter(g)
+        }
+        fun blank() = BufferedImage((e.vw * scale).toInt(), (e.vh * scale).toInt(), BufferedImage.TYPE_INT_RGB)
+
+        fun timeFrames(cache: Boolean): Long {
+            val r = Renderer(e, imgs)
+            r.fullPhoto = imgs.getOrNull(e.photoIndex)
+            r.cacheEnabled = cache
+            painterOn(blank()).let { r.draw(it) }      // warm up: the bake, and the JIT
+            painterOn(blank()).let { r.draw(it) }
+            var best = Long.MAX_VALUE
+            repeat(3) {
+                val ms = System.nanoTime()
+                painterOn(blank()).let { r.draw(it) }
+                best = minOf(best, (System.nanoTime() - ms) / 1_000_000)
+            }
+            return best
+        }
+        // pixels: one frame each, same state
+        val rc = Renderer(e, imgs); rc.fullPhoto = imgs.getOrNull(e.photoIndex); rc.cacheEnabled = true
+        painterOn(blank()).let { rc.draw(it) }
+        val cachedImg = blank(); painterOn(cachedImg).let { rc.draw(it) }
+        val rp = Renderer(e, imgs); rp.fullPhoto = imgs.getOrNull(e.photoIndex); rp.cacheEnabled = false
+        val plainImg = blank(); painterOn(plainImg).let { rp.draw(it) }
+        val tCached = timeFrames(true)
+        val tPlain = timeFrames(false)
+        println("      at 400 pieces / 300 placed: baked=${tCached}ms drawn=${tPlain}ms (Java2D blit is the floor here)")
+
+        check("E1 the board is baked once, not every frame", rc.cacheBuilt == 1, "built=${rc.cacheBuilt} frames=2")
+        var diffSum = 0L
+        var bigDiff = 0L
+        val total = cachedImg.width.toLong() * cachedImg.height
+        for (y in 0 until cachedImg.height) for (x in 0 until cachedImg.width) {
+            val a = cachedImg.getRGB(x, y); val b = plainImg.getRGB(x, y)
+            var d = 0
+            d += Math.abs(((a shr 16) and 255) - ((b shr 16) and 255))
+            d += Math.abs(((a shr 8) and 255) - ((b shr 8) and 255))
+            d += Math.abs((a and 255) - (b and 255))
+            diffSum += d
+            if (d > 24) bigDiff++
+        }
+        val mean = diffSum.toDouble() / (total * 3)
+        val share = bigDiff.toDouble() / total
+        check("E2 the baked board looks the same as the drawn one", mean < 3.0 && share < 0.005,
+            "meanDiff=${"%.2f".format(mean)} bigDiffPixels=${"%.2f".format(share * 100)}%")
+        // the common case while playing: a mid-size board with most pieces still in the tray
+        val em = newEngine(64)
+        var pm = 0
+        while (em.tray.isNotEmpty() && pm < 60) {
+            val q = em.trayView()[0]
+            drag(em, em.trayItemCentre(0).x, em.trayItemCentre(0).y, em.board.x + q.cx * em.k(), em.board.y + q.cy * em.k(), 10, 11f)
+            pm++
+        }
+        fun timeOn(engine: Engine, cache: Boolean): Long {
+            val r = Renderer(engine, imgs)
+            r.fullPhoto = imgs.getOrNull(engine.photoIndex)
+            r.cacheEnabled = cache
+            fun once(): Long {
+                val img = BufferedImage((engine.vw * scale).toInt(), (engine.vh * scale).toInt(), BufferedImage.TYPE_INT_RGB)
+                val g = img.createGraphics()
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                g.scale(scale.toDouble(), scale.toDouble())
+                val t = System.nanoTime()
+                AwtPainter(g).let { r.draw(it) }
+                val ms = (System.nanoTime() - t) / 1_000_000
+                g.dispose()
+                return ms
+            }
+            once(); once()
+            return (1..3).map { once() }.min()
+        }
+        val midCached = timeOn(em, true)
+        val midDrawn = timeOn(em, false)
+        // Java2D's scaled blit is slow, so the harness cannot show the win the phone should get
+        // from one bitmap instead of 300 clipped photo draws. What it can catch is a gross
+        // regression: the bake must never cost much more than drawing every piece.
+        check("E3 the bake does not cost more than a quarter extra on the JVM", midCached <= midDrawn * 1.25,
+            "64 pieces / 60 placed: baked=${midCached}ms drawn=${midDrawn}ms - the device decides")
+
+        val p = e.trayView()[0]
+        drag(e, e.trayItemCentre(0).x, e.trayItemCentre(0).y, e.board.x + p.cx * e.k(), e.board.y + p.cy * e.k(), 10, 11f)
+        painterOn(blank()).let { rc.draw(it) }
+        check("E4 placing another piece rebuilds the bake", rc.cacheBuilt == 2, "built=${rc.cacheBuilt}")
+    }
+
+    println()
     println("RESULT: $pass passed, $fail failed  (${System.currentTimeMillis() - t0}ms)")
 }

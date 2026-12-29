@@ -29,6 +29,17 @@ interface Painter {
     fun shadow(blur: Float, dy: Float, color: Int)
     fun clearShadow()
     fun globalAlpha(a: Float)
+
+    // ---- offscreen surface, for caching a finished board ----
+    // The board is drawn piece by piece, so its cost grows with the piece count. A painter that
+    // can hand out an offscreen surface lets the renderer bake the placed pieces once and blit
+    // one image per frame. Painters that cannot return null and the renderer falls back to
+    // drawing every piece, which is what the tests compare against.
+    /** Device pixels per logical pixel. */
+    val pixelScale: Float get() = 1f
+    fun offscreen(w: Int, h: Int): GameImage? = null
+    fun beginOffscreen(img: GameImage, originX: Float, originY: Float) {}
+    fun endOffscreen() {}
 }
 
 object Col {

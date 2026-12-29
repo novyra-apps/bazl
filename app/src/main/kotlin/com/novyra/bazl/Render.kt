@@ -14,6 +14,18 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
     /** Full-resolution bitmap for the photo being played; falls back to the thumbnail. */
     var fullPhoto: GameImage? = null
 
+    /** Off for the pixel comparison in the tests. */
+    var cacheEnabled = true
+    private var placedCache: GameImage? = null
+    private var placedKey = ""
+    /** how many times the baked board was rebuilt, for the tests */
+    var cacheBuilt = 0
+
+    /** Below this many placed pieces, baking costs more than it saves. */
+    private val cacheMinPieces = 60
+    /** Room for the bevel and the seam line that run just outside the board edge. */
+    private val cachePad = 4f
+
     private fun playPhoto(): GameImage? = fullPhoto ?: photos.getOrNull(e.photoIndex)
 
     private fun piecePath(p: Piece, cx: Float, cy: Float, scale: Float): FloatArray {
@@ -59,12 +71,14 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         val now = System.currentTimeMillis()
         val k = e.k()
         val moving = ArrayList<Group>()
+        val lockedGroups = ArrayList<Group>()
         for (g in e.groups) {
             val gx = g.offsetX(now); val gy = g.offsetY(now)
             val locked = abs(gx) < 0.5f && abs(gy) < 0.5f && g.animDur == 0L
             if (!locked) { moving.add(g); continue }
-            for (p in g.pieces) drawPieceAt(pt, p, e.board.x + p.cx * k, e.board.y + p.cy * k, k, false, 1f, true)
+            lockedGroups.add(g)
         }
+        drawPlaced(pt, lockedGroups, k)
         for (g in moving) {
             var gx = g.offsetX(now); var gy = g.offsetY(now)
             if (g === e.dragGroup) { gx += e.magnetDX; gy += e.magnetDY }
@@ -83,6 +97,33 @@ class Renderer(val e: Engine, var photos: List<GameImage?> = emptyList()) {
         drawTray(pt)
         if (e.previewOn || e.peek) drawPreview(pt)
         drawToolbar(pt)
+    }
+
+    /**
+     * The placed pieces: either every piece drawn again each frame, or one baked image that is
+     * rebuilt only when the board, the zoom or the placed count changes. Both paths draw the same
+     * thing - the tests compare their pixels.
+     */
+    private fun drawPlaced(pt: Painter, locked: List<Group>, k: Float) {
+        fun drawAll() {
+            for (g in locked) for (p in g.pieces) drawPieceAt(pt, p, e.board.x + p.cx * k, e.board.y + p.cy * k, k, false, 1f, true)
+        }
+        if (!cacheEnabled || e.placed < cacheMinPieces) { drawAll(); return }
+        val key = "${e.photoIndex}|${e.count}|${e.placed}|${e.board.x.toInt()}|${e.board.y.toInt()}|${e.board.w.toInt()}|${e.board.h.toInt()}"
+        if (placedCache == null || key != placedKey) {
+            val ps = pt.pixelScale
+            val w = ((e.board.w + cachePad * 2) * ps).toInt()
+            val h = ((e.board.h + cachePad * 2) * ps).toInt()
+            val img = pt.offscreen(w, h)
+            if (img == null) { drawAll(); return }
+            pt.beginOffscreen(img, e.board.x - cachePad, e.board.y - cachePad)
+            drawAll()
+            pt.endOffscreen()
+            placedCache = img
+            placedKey = key
+            cacheBuilt++
+        }
+        pt.drawImage(placedCache!!, e.board.x - cachePad, e.board.y - cachePad, e.board.w + cachePad * 2, e.board.h + cachePad * 2, 1f)
     }
 
     private fun drawBoard(pt: Painter) {
