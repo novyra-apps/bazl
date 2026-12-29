@@ -76,9 +76,9 @@ bash gate.sh         # the 7 checks above; exits non-zero on the first failure
   dies at launch with `NoClassDefFoundError: kotlin/jvm/internal/Intrinsics` (v1.0 and v1.0.1 shipped
   broken that way). Check: `dexdump -l plain classes.dex | grep -c kotlin` > 1000.
 - Signing: `keystore.jks` + `keystore.properties` (`KS_PASS=...`) in the repo root, both gitignored.
-  `CN=Novyra, O=Novyra, C=TR`, SHA-256 `a7679c9b886eea342a67470314ece220d85f38df4055567cc9993a20bc04f929`.
-  It is the **same certificate as the shipped 1.0.6**, so every build installs over it. Never change
-  the password and never regenerate the key.
+  `CN=Novyra, O=Novyra, C=TR`. From 1.3.2 the key is the new one in section 9
+  (`BF:98:E6:B1:…`); the certificate shipped up to 1.3.1 (`a7679c9b…`) was lost on 2026-12-29.
+  Never change the password and never regenerate the key.
 - Photos must be CC0 / Public domain / CC BY only (never CC BY-SA), with artist, license, license URL
   and source in `credits.json` and in the in-app credits screen.
 

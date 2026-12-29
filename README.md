@@ -42,10 +42,12 @@ The build needs no AGP and no Gradle wrapper.
 The release keystore is **not in this repository** and must never be committed.
 `keystore.jks` and `keystore.properties` are both in `.gitignore`.
 
-- Keystore file: `keystore.jks` (PKCS12), alias `bazl`, RSA 2048, validity 12000 days,
+- Keystore file: `keystore.jks` (PKCS12), alias `bazl`, RSA 2048, validity 10000 days,
   DN `CN=Novyra, O=Novyra, C=TR`
 - Certificate SHA-256:
-  `A7:67:9C:9B:88:6E:EA:34:2A:67:47:03:14:EC:E2:20:D8:5F:38:DF:40:55:56:7C:C9:99:3A:20:BC:04:F9:29`
+  `BF:98:E6:B1:5E:8A:0F:6B:6B:CD:B6:A6:C0:B4:CE:E5:4F:E6:86:9E:72:0A:D7:EA:80:BD:01:18:CF:5B:D9:B5`
+  This is the key every build from 1.3.2 on must use. The certificate shipped up to 1.3.1
+  (`A7:67:9C:9B…`) was lost on 2026-12-29; that is why 1.3.2 does not install over 1.3.1.
 - The owner holds the keystore and its password. `build.sh` reads the password from
   `keystore.properties` (`KS_PASS=...`) or from the `KS_PASS` environment variable.
 
