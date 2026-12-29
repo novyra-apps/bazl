@@ -42,10 +42,22 @@ grep -q "wrong drop: placed=0" /tmp/gate-robo.log || fail "a wrong drop was coun
 echo "== 2b. engine + paths + 400 pieces + the four reported bugs (JVM, same sources) =="
 KC=/workspace/android/kt/kotlinc/bin/kotlinc
 [ -x "$KC" ] || fail "no kotlinc at $KC"
-"$KC" -nowarn app/src/main/kotlin/com/novyra/bazl/Engine.kt app/src/main/kotlin/com/novyra/bazl/Paint.kt \
-  app/src/main/kotlin/com/novyra/bazl/Render.kt app/src/main/kotlin/com/novyra/bazl/Feel.kt \
-  app/src/test/kotlin/AwtPainter.kt app/src/test/kotlin/EvalTest.kt -include-runtime -d /tmp/gate-eval.jar \
-  || fail "eval tests do not compile"
+# every main source that is pure Kotlin (no android.*) goes on this list. A new file that is
+# missed here fails the gate with "unresolved reference" instead of a clear message, which is
+# exactly what happened with Sound.kt - so the guard below classifies every file first.
+JVM_SRCS="Engine.kt Paint.kt Render.kt Feel.kt Sound.kt"
+ANDROID_SRCS="AndroidPainter.kt JigsawView.kt MainActivity.kt"
+for f in app/src/main/kotlin/com/novyra/bazl/*.kt; do
+  b=$(basename "$f")
+  case " $JVM_SRCS $ANDROID_SRCS " in
+    *" $b "*) ;;
+    *) fail "new source $b is not classified: add it to JVM_SRCS (pure Kotlin) or ANDROID_SRCS (needs android.jar) in gate.sh step 2b" ;;
+  esac
+done
+SRC=""
+for b in $JVM_SRCS; do SRC="$SRC app/src/main/kotlin/com/novyra/bazl/$b"; done
+"$KC" -nowarn $SRC app/src/test/kotlin/AwtPainter.kt app/src/test/kotlin/EvalTest.kt \
+  -include-runtime -d /tmp/gate-eval.jar || fail "eval tests do not compile"
 java -Djava.awt.headless=true -Dbazl.root="$ROOT" -jar /tmp/gate-eval.jar | tee /tmp/gate-eval.log
 grep -q "RESULT: .* 0 failed" /tmp/gate-eval.log || fail "engine/paths/400-piece tests failed"
 
